@@ -39,7 +39,7 @@ export const JOB_STEPS = [
 
 export type JobStep = (typeof JOB_STEPS)[number];
 
-/** Points proposés par défaut selon le type de document. */
+/** Points proposés quand l'utilisateur choisit « Personnalisé » sans valeur. */
 export const DEFAULT_POINTS: Record<DocumentType, number> = {
   Exercice: 5,
   Devoir: 10,
@@ -50,9 +50,11 @@ export const DEFAULT_POINTS: Record<DocumentType, number> = {
 export interface ComposerPrefill {
   type: DocumentType;
   chapters: Chapter[];
-  difficulty: Difficulty;
+  /** `null` = « Auto ». */
+  difficulty: Difficulty | null;
   withSolution: boolean;
-  points: number;
+  /** `null` = « Standard » : aucun barème imposé. */
+  points: number | null;
   freeText: string;
   /** Identifiant croissant : réapplique l'exemple même s'il est cliqué deux fois. */
   key: number;

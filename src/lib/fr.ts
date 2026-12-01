@@ -170,6 +170,9 @@ export const fr = {
     difficulty: 'Difficulté',
     withSolution: 'Avec corrigé détaillé',
     points: 'Points',
+    auto: 'Auto',
+    standard: 'Standard',
+    customPoints: 'Personnalisé',
     placeholder: 'Précisions (facultatif) : thèmes, format, nombre de questions…',
     send: 'Envoyer',
     sendHint: 'Entrée pour envoyer, Maj+Entrée pour un retour à la ligne',
@@ -178,7 +181,6 @@ export const fr = {
     tooLong: 'Ton texte est trop long (1500 caractères maximum).',
     activeJob: 'Une génération est déjà en cours.',
     counter: (n: number, max: number) => `${n} / ${max} caractères`,
-    needChapter: 'Choisis au moins un chapitre.',
   },
 
   jobs: {

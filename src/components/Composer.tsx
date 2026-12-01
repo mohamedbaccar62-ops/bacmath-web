@@ -38,10 +38,13 @@ export default function Composer({ role, prefill, busy, sending, onSend }: Compo
   const isProf = role === 'prof';
 
   const [type, setType] = useState<DocumentType>('Exercice');
-  const [chapters, setChapters] = useState<Chapter[]>([CHAPTERS[0]]);
-  const [difficulty, setDifficulty] = useState<Difficulty>('Moyen');
+  // Vide = « Auto » : c'est l'agent qui choisit le(s) chapitre(s).
+  const [chapters, setChapters] = useState<Chapter[]>([]);
+  // `null` = « Auto » : c'est l'agent qui choisit le niveau.
+  const [difficulty, setDifficulty] = useState<Difficulty | null>(null);
   const [withSolution, setWithSolution] = useState(true);
-  const [points, setPoints] = useState<number>(DEFAULT_POINTS.Exercice);
+  // `null` = « Standard » : aucun barème imposé.
+  const [points, setPoints] = useState<number | null>(null);
   const [freeText, setFreeText] = useState('');
   const [pending, setPending] = useState(false);
 
@@ -49,7 +52,7 @@ export default function Composer({ role, prefill, busy, sending, onSend }: Compo
   useEffect(() => {
     if (!prefill) return;
     setType(prefill.type);
-    setChapters(prefill.chapters.length > 0 ? prefill.chapters : [CHAPTERS[0]]);
+    setChapters([...prefill.chapters]);
     setDifficulty(prefill.difficulty);
     setWithSolution(prefill.withSolution);
     setPoints(prefill.points);
@@ -57,7 +60,7 @@ export default function Composer({ role, prefill, busy, sending, onSend }: Compo
   }, [prefill]);
 
   const isExam = type === 'Examen complet';
-  const selectedChapters = isExam ? chapters : [chapters[0] ?? CHAPTERS[0]];
+  const selectedChapters = isExam ? chapters : chapters.slice(0, 1);
 
   const prompt = useMemo(
     () =>
@@ -73,11 +76,10 @@ export default function Composer({ role, prefill, busy, sending, onSend }: Compo
   );
 
   const tooLong = prompt.length > MAX_PROMPT_LENGTH;
-  const disabled = busy || sending || pending || tooLong || selectedChapters.length === 0;
+  const disabled = busy || sending || pending || tooLong;
 
   const selectType = (next: DocumentType) => {
     setType(next);
-    setPoints(DEFAULT_POINTS[next]);
   };
 
   const toggleChapter = (chapter: Chapter) => {
@@ -137,6 +139,14 @@ export default function Composer({ role, prefill, busy, sending, onSend }: Compo
         {isExam ? (
           <div className="flex w-full flex-wrap items-center gap-1.5">
             <span className="text-xs font-medium text-slate-500">{fr.composer.chapters}</span>
+            <button
+              type="button"
+              aria-pressed={chapters.length === 0}
+              onClick={() => setChapters([])}
+              className={`${chipBase} ${chapters.length === 0 ? chipOn : chipOff}`}
+            >
+              {fr.composer.auto}
+            </button>
             {CHAPTERS.map((chapter) => {
               const selected = chapters.includes(chapter);
               return (
@@ -156,10 +166,13 @@ export default function Composer({ role, prefill, busy, sending, onSend }: Compo
           <label className="flex items-center gap-1.5">
             <span className="text-xs font-medium text-slate-500">{fr.composer.chapter}</span>
             <select
-              value={chapters[0] ?? CHAPTERS[0]}
-              onChange={(event) => setChapters([event.target.value as Chapter])}
+              value={chapters[0] ?? ''}
+              onChange={(event) =>
+                setChapters(event.target.value ? [event.target.value as Chapter] : [])
+              }
               className={selectClass}
             >
+              <option value="">{fr.composer.auto}</option>
               {CHAPTERS.map((chapter) => (
                 <option key={chapter} value={chapter}>
                   {chapter}
@@ -172,10 +185,13 @@ export default function Composer({ role, prefill, busy, sending, onSend }: Compo
         <label className="flex items-center gap-1.5">
           <span className="text-xs font-medium text-slate-500">{fr.composer.difficulty}</span>
           <select
-            value={difficulty}
-            onChange={(event) => setDifficulty(event.target.value as Difficulty)}
+            value={difficulty ?? ''}
+            onChange={(event) =>
+              setDifficulty((event.target.value || null) as Difficulty | null)
+            }
             className={selectClass}
           >
+            <option value="">{fr.composer.auto}</option>
             {DIFFICULTIES.map((level) => (
               <option key={level} value={level}>
                 {level}
@@ -186,18 +202,31 @@ export default function Composer({ role, prefill, busy, sending, onSend }: Compo
 
         <label className="flex items-center gap-1.5">
           <span className="text-xs font-medium text-slate-500">{fr.composer.points}</span>
-          <input
-            type="number"
-            min={1}
-            max={20}
-            step={1}
-            value={points}
-            onChange={(event) => {
-              const next = Number(event.target.value);
-              setPoints(Number.isFinite(next) ? Math.min(20, Math.max(1, next)) : 1);
-            }}
-            className={`${selectClass} w-16`}
-          />
+          <select
+            value={points === null ? '' : 'custom'}
+            onChange={(event) =>
+              setPoints(event.target.value === 'custom' ? DEFAULT_POINTS[type] : null)
+            }
+            className={selectClass}
+          >
+            <option value="">{fr.composer.standard}</option>
+            <option value="custom">{fr.composer.customPoints}</option>
+          </select>
+          {points !== null && (
+            <input
+              type="number"
+              min={1}
+              max={20}
+              step={1}
+              value={points}
+              aria-label={fr.composer.customPoints}
+              onChange={(event) => {
+                const next = Number(event.target.value);
+                setPoints(Number.isFinite(next) ? Math.min(20, Math.max(1, next)) : 1);
+              }}
+              className={`${selectClass} w-16`}
+            />
+          )}
         </label>
 
         <label className="flex items-center gap-1.5 text-xs text-slate-700">
