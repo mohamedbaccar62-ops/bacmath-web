@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import Composer from '../components/Composer';
+import CreditsBadge from '../components/CreditsBadge';
 import MessageList from '../components/MessageList';
 import Sidebar from '../components/Sidebar';
 import { useAuth } from '../hooks/useAuth';
@@ -40,7 +41,7 @@ export default function Chat() {
   const { conversationId } = useParams<{ conversationId: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { profile, reload: reloadProfile } = useProfile(user?.id);
+  const { profile, loading: profileLoading, reload: reloadProfile } = useProfile(user?.id);
   const { jobs, loading, error, reload } = useJobs(conversationId);
 
   const [menuOpen, setMenuOpen] = useState(false);
@@ -148,28 +149,50 @@ export default function Chat() {
     });
   };
 
+  const startNewConversation = () => {
+    setMenuOpen(false);
+    navigate('/');
+  };
+
   const headerTitle = conversationId
     ? title?.trim() || fr.nav.untitledConversation
     : fr.chat.headerTitle;
 
   return (
-    <div className="flex h-screen bg-slate-50">
+    <div className="flex h-[100dvh] overflow-hidden bg-slate-50 lg:h-screen">
       <Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center gap-2 border-b border-slate-200 bg-white px-3 py-3">
+        {/* Barre supérieure : 56 px sur mobile, inchangée sur desktop. */}
+        <header className="flex h-14 shrink-0 items-center gap-1 border-b border-slate-200 bg-white px-2 lg:h-auto lg:gap-2 lg:px-3 lg:py-3">
           <button
             type="button"
             onClick={() => setMenuOpen(true)}
             aria-label={fr.nav.openMenu}
-            className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 md:hidden"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-lg leading-none text-slate-600 hover:bg-slate-100 lg:hidden"
           >
             ☰
           </button>
-          <h1 className="truncate text-sm font-semibold text-slate-900">{headerTitle}</h1>
+          <h1 className="min-w-0 flex-1 truncate text-center text-sm font-semibold text-slate-900 lg:text-left">
+            {headerTitle}
+          </h1>
+          <div className="flex shrink-0 items-center gap-1 lg:hidden">
+            <CreditsBadge credits={profile?.credits ?? null} loading={profileLoading} />
+            <button
+              type="button"
+              onClick={startNewConversation}
+              aria-label={fr.chat.newConversation}
+              className="flex h-11 w-11 items-center justify-center rounded-lg text-2xl font-semibold leading-none text-indigo-600 hover:bg-indigo-50"
+            >
+              +
+            </button>
+          </div>
         </header>
 
-        <main className="min-h-0 flex-1 overflow-y-auto px-3 py-6">
+        <main
+          data-chat-scroll
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 lg:py-6"
+        >
           <div className="mx-auto w-full max-w-2xl">
             {!conversationId && (
               <>
@@ -178,16 +201,16 @@ export default function Chat() {
                 </h2>
                 <p className="mt-2 text-sm text-slate-500">{fr.chat.emptySubtitle}</p>
 
-                <h3 className="mt-8 text-xs font-semibold uppercase tracking-wide text-slate-400">
+                <h3 className="mt-8 hidden text-xs font-semibold uppercase tracking-wide text-slate-400 lg:block">
                   {fr.chat.examplesTitle}
                 </h3>
-                <ul className="mt-3 grid gap-3 sm:grid-cols-3">
+                <ul className="mt-5 grid gap-3 lg:mt-3 lg:grid-cols-3">
                   {examples.map((example) => (
                     <li key={example.title}>
                       <button
                         type="button"
                         onClick={() => applyExample(example)}
-                        className="h-full w-full rounded-xl border border-slate-200 bg-white p-4 text-left transition-colors hover:border-indigo-300 hover:bg-indigo-50/40 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+                        className="tap h-full w-full rounded-xl border border-slate-200 bg-white p-4 text-left transition-colors hover:border-indigo-300 hover:bg-indigo-50/40 focus:outline-none focus:ring-2 focus:ring-indigo-200"
                       >
                         <span className="block text-sm font-semibold text-slate-900">
                           {example.title}
@@ -208,7 +231,7 @@ export default function Chat() {
                 <button
                   type="button"
                   onClick={() => navigate('/')}
-                  className="mt-3 text-sm font-medium text-indigo-600 hover:text-indigo-700"
+                  className="tap mt-3 text-sm font-medium text-indigo-600 hover:text-indigo-700"
                 >
                   {fr.chat.newConversation}
                 </button>
@@ -229,7 +252,7 @@ export default function Chat() {
         </main>
 
         {!notFound && (
-          <div className="border-t border-slate-200 bg-white px-3 py-3">
+          <div className="shrink-0 border-t border-slate-200 bg-white shadow-[0_-2px_10px_rgba(15,23,42,0.05)] lg:px-3 lg:py-3 lg:shadow-none">
             <div className="mx-auto w-full max-w-2xl">
               <Composer
                 role={role}
@@ -246,7 +269,7 @@ export default function Chat() {
       {toast && (
         <div
           role="alert"
-          className="fixed bottom-28 left-1/2 z-50 w-[calc(100%-1.5rem)] max-w-md -translate-x-1/2 rounded-xl bg-slate-900 px-4 py-3 text-sm text-white shadow-lg"
+          className="fixed left-1/2 z-50 w-[calc(100%-1.5rem)] max-w-md -translate-x-1/2 rounded-xl bg-slate-900 px-4 py-3 text-sm text-white shadow-lg bottom-[calc(6rem+env(safe-area-inset-bottom))] lg:bottom-28"
         >
           <div className="flex items-start gap-3">
             <p className="flex-1">{toast}</p>

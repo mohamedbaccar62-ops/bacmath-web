@@ -7,7 +7,31 @@
     -webkit-text-size-adjust: 100%;
   }
 
+  /* Aucun débordement horizontal, quel que soit l'écran. */
+  html,
+  body {
+    @apply overflow-x-hidden;
+  }
+
   body {
     @apply bg-slate-50 text-slate-800 antialiased;
+  }
+
+  /* Mobile (< 1024 px) : 16px minimum pour éviter le zoom automatique iOS. */
+  @media (max-width: 1023px) {
+    input,
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
+  }
+}
+
+@layer components {
+  /* Zone tactile confortable sur mobile seulement : le desktop ne bouge pas. */
+  @media (max-width: 1023px) {
+    .tap {
+      min-height: 44px;
+    }
   }
 }

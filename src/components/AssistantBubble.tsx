@@ -14,7 +14,7 @@ interface AssistantBubbleProps {
 export default function AssistantBubble({ job, onRetry, retryDisabled }: AssistantBubbleProps) {
   return (
     <div className="flex justify-start">
-      <div className="w-full max-w-[92%] rounded-xl rounded-bl-sm border border-slate-200 bg-white px-4 py-3 shadow-sm sm:max-w-[85%]">
+      <div className="w-full max-w-full rounded-xl rounded-bl-sm border border-slate-200 bg-white px-3 py-2.5 shadow-sm lg:max-w-[85%] lg:px-4 lg:py-3">
         {job.status === 'done' && (
           <>
             {job.chat?.trim() ? (
@@ -33,13 +33,13 @@ export default function AssistantBubble({ job, onRetry, retryDisabled }: Assista
         )}
 
         {job.status === 'error' && job.error === 'cancelled' && (
-          <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600">
+          <p className="w-full rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600">
             {fr.jobs.cancelled}
           </p>
         )}
 
         {job.status === 'error' && job.error !== 'cancelled' && (
-          <div className="rounded-lg border border-red-200 bg-red-50 p-3">
+          <div className="w-full rounded-lg border border-red-200 bg-red-50 p-3">
             <p className="text-sm font-medium text-red-800">
               {job.error === 'no_document' ? fr.jobs.failedNoDocument : fr.jobs.failed}
             </p>
@@ -47,7 +47,7 @@ export default function AssistantBubble({ job, onRetry, retryDisabled }: Assista
               type="button"
               onClick={() => onRetry(job.prompt)}
               disabled={retryDisabled}
-              className="mt-2 inline-flex items-center rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-red-700 shadow-sm ring-1 ring-red-200 transition-colors hover:bg-red-100 disabled:cursor-not-allowed disabled:text-red-300"
+              className="tap mt-2 inline-flex items-center rounded-lg bg-white px-3 py-2 text-xs font-semibold text-red-700 shadow-sm ring-1 ring-red-200 transition-colors hover:bg-red-100 disabled:cursor-not-allowed disabled:text-red-300 lg:py-1.5"
             >
               {fr.common.retry}
             </button>

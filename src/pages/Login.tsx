@@ -97,8 +97,8 @@ export default function Login() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
-      <div className="w-full max-w-sm">
+    <div className="flex min-h-[100dvh] items-center justify-center bg-slate-50 px-4 py-10 pb-[calc(2.5rem+env(safe-area-inset-bottom))] lg:pb-10">
+      <div className="w-full max-w-[400px] lg:max-w-sm">
         <div className="mb-6 text-center">
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">{fr.app.name}</h1>
           <p className="mt-1 text-sm text-slate-500">{fr.app.tagline}</p>
@@ -116,7 +116,7 @@ export default function Login() {
                 key={key}
                 type="button"
                 onClick={() => switchTab(key)}
-                className={`rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+                className={`tap rounded-md px-3 py-2 text-sm font-medium transition-colors ${
                   tab === key
                     ? 'bg-white text-indigo-600 shadow-sm'
                     : 'text-slate-600 hover:text-slate-900'
@@ -138,7 +138,7 @@ export default function Login() {
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder={fr.auth.emailPlaceholder}
                 disabled={busy}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 disabled:bg-slate-50"
+                className="tap w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 disabled:bg-slate-50"
               />
             </label>
 
@@ -157,9 +157,19 @@ export default function Login() {
                     : fr.auth.passwordPlaceholder
                 }
                 disabled={busy}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 disabled:bg-slate-50"
+                className="tap w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 disabled:bg-slate-50"
               />
             </label>
+
+            {/* Mobile : lien juste sous le mot de passe. */}
+            <button
+              type="button"
+              onClick={forgotPassword}
+              disabled={busy}
+              className="tap -mt-1 w-full text-right text-xs font-medium text-indigo-600 hover:text-indigo-700 disabled:text-slate-400 lg:hidden"
+            >
+              {fr.auth.forgotPassword}
+            </button>
 
             {error && (
               <p
@@ -178,7 +188,7 @@ export default function Login() {
             <button
               type="submit"
               disabled={busy}
-              className="w-full rounded-lg bg-indigo-600 px-3 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-indigo-300"
+              className="tap w-full rounded-lg bg-indigo-600 px-3 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-indigo-300"
             >
               {busy
                 ? tab === 'signin'
@@ -194,7 +204,7 @@ export default function Login() {
             type="button"
             onClick={forgotPassword}
             disabled={busy}
-            className="mt-4 w-full text-center text-sm font-medium text-indigo-600 hover:text-indigo-700 disabled:text-slate-400"
+            className="tap mt-4 hidden w-full text-center text-sm font-medium text-indigo-600 hover:text-indigo-700 disabled:text-slate-400 lg:block"
           >
             {fr.auth.forgotPassword}
           </button>

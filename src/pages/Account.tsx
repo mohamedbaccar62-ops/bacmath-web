@@ -9,13 +9,13 @@ import { supabase } from '../lib/supabase';
 import { mapAuthError } from './Login';
 
 const inputClass =
-  'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 disabled:bg-slate-50';
+  'tap w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 disabled:bg-slate-50';
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-3 border-b border-slate-100 py-3 last:border-0">
       <span className="text-sm text-slate-500">{label}</span>
-      <span className="min-w-0 text-right text-sm font-medium text-slate-900">{children}</span>
+      <span className="min-w-0 text-right text-sm font-medium text-slate-900 [overflow-wrap:anywhere]">{children}</span>
     </div>
   );
 }
@@ -65,7 +65,7 @@ export default function Account() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 px-4 py-8">
+    <div className="min-h-[100dvh] bg-slate-50 px-4 py-8 pb-[calc(2rem+env(safe-area-inset-bottom))] lg:pb-8">
       <div className="mx-auto w-full max-w-md">
         <Link
           to="/"
@@ -125,7 +125,7 @@ export default function Account() {
                 setNotice(null);
                 setFormError(null);
               }}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+              className="tap w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50"
             >
               {fr.account.changePassword}
             </button>
@@ -163,11 +163,11 @@ export default function Account() {
                 />
               </label>
 
-              <div className="flex gap-2">
+              <div className="flex flex-col gap-2 lg:flex-row">
                 <button
                   type="submit"
                   disabled={busy}
-                  className="flex-1 rounded-lg bg-indigo-600 px-3 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 disabled:bg-indigo-300"
+                  className="tap w-full rounded-lg bg-indigo-600 px-3 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 disabled:bg-indigo-300 lg:flex-1"
                 >
                   {busy ? fr.account.savingPassword : fr.account.savePassword}
                 </button>
@@ -180,7 +180,7 @@ export default function Account() {
                     setConfirm('');
                   }}
                   disabled={busy}
-                  className="rounded-lg px-3 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100"
+                  className="tap w-full rounded-lg px-3 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100 lg:w-auto"
                 >
                   {fr.common.cancel}
                 </button>
@@ -203,7 +203,7 @@ export default function Account() {
         <button
           type="button"
           onClick={() => void signOut()}
-          className="mt-4 w-full rounded-lg px-3 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100"
+          className="tap mt-4 w-full rounded-lg px-3 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100"
         >
           {fr.nav.signOut}
         </button>

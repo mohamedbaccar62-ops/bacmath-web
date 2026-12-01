@@ -25,10 +25,18 @@ export default function MessageList({
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const last = jobs[jobs.length - 1];
 
-  // Suit la progression : nouveau message ou changement de statut du dernier job.
+  // Suit la progression : nouveau message, changement de statut ou PDF prêt.
+  // On colle le bas de la liste au bas de la zone de messages (padding inclus).
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ block: 'end' });
-  }, [jobs.length, last?.status]);
+    const frame = requestAnimationFrame(() => {
+      const anchor = bottomRef.current;
+      if (!anchor) return;
+      const scroller = anchor.closest('[data-chat-scroll]');
+      if (scroller) scroller.scrollTop = scroller.scrollHeight;
+      else anchor.scrollIntoView({ block: 'end' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [jobs.length, last?.status, last?.pdf_url]);
 
   if (loading) {
     return <p className="py-6 text-center text-sm text-slate-400">{fr.common.loading}</p>;
@@ -54,7 +62,7 @@ export default function MessageList({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 sm:space-y-4">
       {jobs.map((job) => (
         <div key={job.id} className="space-y-2">
           <UserBubble prompt={job.prompt} />

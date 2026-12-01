@@ -28,7 +28,7 @@ export default function StepTracker({ status }: { status: JobStatus }) {
 
   return (
     <>
-      <ol className="space-y-2.5" aria-label={fr.jobs.estimated}>
+      <ol className="space-y-1.5 sm:space-y-2 lg:space-y-2.5" aria-label={fr.jobs.estimated}>
         {JOB_STEPS.map((step, index) => {
           const done = index < currentIndex;
           const active = index === currentIndex;
@@ -56,13 +56,23 @@ export default function StepTracker({ status }: { status: JobStatus }) {
       </ol>
 
       {jobId && (
-        <div className="mt-3 border-t border-slate-100 pt-2">
+        <div className="mt-2.5 border-t border-slate-100 pt-2 lg:mt-3">
+          {/* Mobile : bouton pleine largeur. */}
+          <button
+            type="button"
+            onClick={() => void cancel()}
+            disabled={cancelling}
+            className="tap w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 transition-colors active:bg-slate-50 disabled:cursor-not-allowed disabled:text-slate-300 lg:hidden"
+          >
+            {cancelling ? fr.composer.stopping : fr.composer.stop}
+          </button>
+          {/* Desktop : lien souligné, comme avant. */}
           <button
             type="button"
             onClick={() => void cancel()}
             disabled={cancelling}
             title={fr.composer.stopHint}
-            className="text-xs font-medium text-slate-500 underline-offset-2 transition-colors hover:text-slate-900 hover:underline disabled:cursor-not-allowed disabled:text-slate-300"
+            className="hidden text-xs font-medium text-slate-500 underline-offset-2 transition-colors hover:text-slate-900 hover:underline disabled:cursor-not-allowed disabled:text-slate-300 lg:inline-flex"
           >
             {cancelling ? fr.composer.stopping : fr.composer.stop}
           </button>

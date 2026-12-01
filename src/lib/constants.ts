@@ -39,12 +39,11 @@ export const JOB_STEPS = [
 
 export type JobStep = (typeof JOB_STEPS)[number];
 
-/** Points proposés quand l'utilisateur choisit « Personnalisé » sans valeur. */
-export const DEFAULT_POINTS: Record<DocumentType, number> = {
-  Exercice: 5,
-  Devoir: 10,
-  'Examen complet': 20,
-};
+/** Barèmes proposés dans le Composer. `null` = « Auto » : aucun barème imposé. */
+export const POINTS_OPTIONS = [2, 3, 4, 5, 6, 8, 10, 20] as const;
+
+/** Le compteur de caractères n'apparaît qu'au-delà de ce seuil (mobile). */
+export const COUNTER_FROM = 1000;
 
 /** État initial du Composer envoyé par les cartes d'exemple de l'écran d'accueil. */
 export interface ComposerPrefill {
@@ -53,7 +52,7 @@ export interface ComposerPrefill {
   /** `null` = « Auto ». */
   difficulty: Difficulty | null;
   withSolution: boolean;
-  /** `null` = « Standard » : aucun barème imposé. */
+  /** `null` = « Auto » : aucun barème imposé. */
   points: number | null;
   freeText: string;
   /** Identifiant croissant : réapplique l'exemple même s'il est cliqué deux fois. */
