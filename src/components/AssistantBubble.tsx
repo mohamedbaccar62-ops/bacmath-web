@@ -32,7 +32,13 @@ export default function AssistantBubble({ job, onRetry, retryDisabled }: Assista
           </>
         )}
 
-        {job.status === 'error' && (
+        {job.status === 'error' && job.error === 'cancelled' && (
+          <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600">
+            {fr.jobs.cancelled}
+          </p>
+        )}
+
+        {job.status === 'error' && job.error !== 'cancelled' && (
           <div className="rounded-lg border border-red-200 bg-red-50 p-3">
             <p className="text-sm font-medium text-red-800">
               {job.error === 'no_document' ? fr.jobs.failedNoDocument : fr.jobs.failed}

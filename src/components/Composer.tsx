@@ -13,6 +13,7 @@ import {
 import { fr } from '../lib/fr';
 import { buildPrompt } from '../lib/promptBuilder';
 import type { Role } from '../lib/types';
+import { useActiveJobCancel } from '../hooks/useJob';
 
 interface ComposerProps {
   role: Role;
@@ -58,6 +59,10 @@ export default function Composer({ role, prefill, busy, sending, onSend }: Compo
     setPoints(prefill.points);
     setFreeText(prefill.freeText);
   }, [prefill]);
+
+  // Bouton « Arrêter » : annule le job actif de la conversation affichée.
+  const { jobId: activeJobId, cancelling, cancel } = useActiveJobCancel();
+  const hasActiveJob = busy || Boolean(activeJobId);
 
   const isExam = type === 'Examen complet';
   const selectedChapters = isExam ? chapters : chapters.slice(0, 1);
@@ -259,18 +264,31 @@ export default function Composer({ role, prefill, busy, sending, onSend }: Compo
             {fr.composer.counter(prompt.length, MAX_PROMPT_LENGTH)}
           </span>
           {tooLong && <p className="text-xs text-red-600">{fr.composer.tooLong}</p>}
-          {busy && !tooLong && (
+          {hasActiveJob && !tooLong && (
             <p className="text-xs text-amber-600">{fr.composer.activeJob}</p>
           )}
         </div>
 
-        <button
-          type="submit"
-          disabled={disabled}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-indigo-300"
-        >
-          {sending || pending ? fr.common.loading : fr.composer.send}
-        </button>
+        {hasActiveJob ? (
+          <button
+            type="button"
+            onClick={() => void cancel()}
+            disabled={cancelling}
+            title={fr.composer.stopHint}
+            className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-red-300"
+          >
+            <span aria-hidden="true" className="block h-3 w-3 rounded-[2px] bg-current" />
+            {cancelling ? fr.composer.stopping : fr.composer.stop}
+          </button>
+        ) : (
+          <button
+            type="submit"
+            disabled={disabled}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-indigo-300"
+          >
+            {sending || pending ? fr.common.loading : fr.composer.send}
+          </button>
+        )}
       </div>
 
       <p className="mt-1.5 text-[11px] text-slate-400">{fr.composer.sendHint}</p>

@@ -175,6 +175,9 @@ export const fr = {
     customPoints: 'Personnalisé',
     placeholder: 'Précisions (facultatif) : thèmes, format, nombre de questions…',
     send: 'Envoyer',
+    stop: 'Arrêter',
+    stopping: 'Arrêt…',
+    stopHint: 'Arrêter la génération en cours (crédit remboursé)',
     sendHint: 'Entrée pour envoyer, Maj+Entrée pour un retour à la ligne',
     lockTooltip: 'Réservé aux professeurs',
     lockedType: 'Réservé aux professeurs',
@@ -194,6 +197,7 @@ export const fr = {
     estimated: 'Cela prend en général 5 à 8 minutes.',
     canLeave: 'Tu peux quitter cette page, le résultat restera dans ta conversation.',
     failed: 'La génération a échoué. Ton crédit a été remboursé.',
+    cancelled: 'Génération arrêtée. Ton crédit a été remboursé.',
     failedNoDocument:
       'Je ne peux générer que des exercices de maths du Bac. Ton crédit a été remboursé.',
     pdfReady: 'Ton document est prêt',
