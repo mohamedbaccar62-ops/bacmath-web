@@ -69,6 +69,7 @@ export default function Login() {
         const { data, error: err } = await supabase.auth.signUp({
           email: cleanEmail,
           password,
+          options: { emailRedirectTo: window.location.origin },
         });
         if (err) setError(mapAuthError(err.message));
         else if (!data.session) setNotice(fr.auth.signUpSuccess);
@@ -89,7 +90,7 @@ export default function Login() {
 
     setBusy(true);
     const { error: err } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
-      redirectTo: `${window.location.origin}/login`,
+      redirectTo: window.location.origin + '/reset-password',
     });
     setBusy(false);
     if (err) setError(mapAuthError(err.message));
