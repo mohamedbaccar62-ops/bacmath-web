@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import type { RealtimeChannel } from '@supabase/supabase-js';
+import { toast } from 'sonner';
 import { supabase } from '../lib/supabase';
 import { fr } from '../lib/fr';
 import { isTerminal } from '../lib/constants';
@@ -68,6 +70,18 @@ function justFinished(before: Job[], next: Job[]): boolean {
   });
 }
 
+/** Toast de remboursement quand un job se termine en erreur (ou est annulé). */
+function notifyRefund(job: Job) {
+  if (job.status !== 'error') return;
+  toast.error(
+    job.error === 'cancelled'
+      ? fr.jobs.cancelled
+      : job.error === 'no_document'
+        ? fr.jobs.failedNoDocument
+        : fr.jobs.failed,
+  );
+}
+
 /**
  * Jobs d'une conversation, du plus ancien au plus récent.
  * Chaque message du chat = un job : rien à stocker en plus.
@@ -76,8 +90,6 @@ function justFinished(before: Job[], next: Job[]): boolean {
  */
 export function useJobs(conversationId: string | undefined): JobsState {
   const [jobs, setJobs] = useState<Job[]>([]);
-  const [loading, setLoading] = useState(Boolean(conversationId));
-  const [error, setError] = useState<string | null>(null);
   const jobsRef = useRef<Job[]>([]);
 
   const setJobsSafe = useCallback((next: Job[]) => {
@@ -94,49 +106,74 @@ export function useJobs(conversationId: string | undefined): JobsState {
       jobsRef.current.map((job) => (job.id === next.id ? { ...job, ...next } : job)),
     );
 
-    if (finished) void refreshProfile();
+    if (finished) {
+      notifyRefund(next);
+      void refreshProfile();
+    }
   }, [setJobsSafe]);
 
-  const load = useCallback(async () => {
-    if (!conversationId) {
-      setJobsSafe([]);
-      setError(null);
-      setLoading(false);
-      return;
-    }
+  // Même requête Supabase que l'ancien `load`, mise en cache et rejouée à la demande.
+  const query = useQuery({
+    queryKey: ['jobs', conversationId ?? 'none'],
+    queryFn: async (): Promise<Job[]> => {
+      if (!conversationId) return [];
+      const { data, error: err } = await supabase
+        .from('jobs')
+        .select(JOB_FIELDS)
+        .eq('conversation_id', conversationId)
+        .order('created_at', { ascending: true });
+      if (err) throw err;
+      return (data as Job[] | null) ?? [];
+    },
+    enabled: Boolean(conversationId),
+    staleTime: 0,
+  });
 
-    setLoading(true);
-    const { data, error: err } = await supabase
-      .from('jobs')
-      .select(JOB_FIELDS)
-      .eq('conversation_id', conversationId)
-      .order('created_at', { ascending: true });
-
-    if (err) {
-      setError(fr.common.error);
-    } else {
-      const next = (data as Job[] | null) ?? [];
-      // Un rechargement peut aussi faire apparaître la fin d'un job
-      // (annulation, Realtime perdu) : les crédits doivent suivre.
-      const finished = justFinished(jobsRef.current, next);
-      setError(null);
-      setJobsSafe(next);
-      if (finished) void refreshProfile();
+  // Chaque résultat de requête remplace la liste locale (chargement / rechargement).
+  useEffect(() => {
+    if (!conversationId || !query.data) return;
+    const next = query.data;
+    const before = jobsRef.current;
+    // Un rechargement peut aussi faire apparaître la fin d'un job
+    // (annulation, Realtime perdu) : les crédits doivent suivre.
+    const finished = justFinished(before, next);
+    setJobsSafe(next);
+    if (finished) {
+      next.forEach((job) => {
+        const previous = before.find((item) => item.id === job.id);
+        if (previous && !isTerminal(previous.status) && isTerminal(job.status)) {
+          notifyRefund(job);
+        }
+      });
+      void refreshProfile();
     }
-    setLoading(false);
+  }, [conversationId, query.data, setJobsSafe]);
+
+  // Conversation absente : liste vide, comme l'ancien `load`.
+  useEffect(() => {
+    if (!conversationId) setJobsSafe([]);
   }, [conversationId, setJobsSafe]);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const { refetch } = query;
+
+  const reload = useCallback(async () => {
+    if (!conversationId) {
+      setJobsSafe([]);
+      return;
+    }
+    await refetch();
+  }, [conversationId, refetch, setJobsSafe]);
+
+  const loading = Boolean(conversationId) && query.isLoading;
+  const error = query.error ? fr.common.error : null;
 
   const activeJobId = jobs.find((job) => !isTerminal(job.status))?.id ?? null;
 
   // Le job actif et le rechargement courant sont exposés aux boutons « Arrêter ».
   useEffect(() => {
-    reloadActive = load;
+    reloadActive = reload;
     publishCancel({ jobId: activeJobId });
-  }, [activeJobId, load]);
+  }, [activeJobId, reload]);
 
   useEffect(
     () => () => {
@@ -184,7 +221,7 @@ export function useJobs(conversationId: string | undefined): JobsState {
     };
   }, [pendingKey, applyJob]);
 
-  return { jobs, loading, error, reload: load };
+  return { jobs, loading, error, reload };
 }
 
 export interface ActiveJobCancel {

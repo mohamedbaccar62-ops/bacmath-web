@@ -1,5 +1,9 @@
-import { fr } from '../lib/fr';
+import { Coins } from 'lucide-react';
+import { fr } from '@/lib/fr';
+import { Skeleton } from '@/components/ui/skeleton';
+import { cn } from '@/lib/utils';
 
+/** Badge de crédits : accent ambre, discret, présent dans la barre supérieure. */
 export default function CreditsBadge({
   credits,
   loading = false,
@@ -8,11 +12,7 @@ export default function CreditsBadge({
   loading?: boolean;
 }) {
   if (loading) {
-    return (
-      <span className="inline-flex items-center rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-400">
-        {fr.common.loading}
-      </span>
-    );
+    return <Skeleton className="h-8 w-24 rounded-full" aria-hidden="true" />;
   }
 
   const value = credits ?? 0;
@@ -20,13 +20,18 @@ export default function CreditsBadge({
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
-        empty ? 'bg-red-50 text-red-700' : 'bg-indigo-50 text-indigo-700'
-      }`}
+      className={cn(
+        'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold tabular-nums',
+        empty
+          ? 'border-amber-200 bg-amber-50 text-amber-700'
+          : 'border-amber-200 bg-amber-50 text-amber-800',
+      )}
       title={empty ? fr.credits.none : fr.credits.value(value)}
     >
-      <span className={`h-1.5 w-1.5 rounded-full ${empty ? 'bg-red-500' : 'bg-indigo-500'}`} />
-      {empty ? fr.credits.none : fr.credits.value(value)}
+      <Coins aria-hidden="true" className="h-3.5 w-3.5 text-amber-600" />
+      <span className="whitespace-nowrap">
+        {empty ? fr.credits.none : fr.credits.value(value)}
+      </span>
     </span>
   );
 }

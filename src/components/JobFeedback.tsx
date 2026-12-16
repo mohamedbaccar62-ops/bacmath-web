@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { fr } from '../lib/fr';
-import { supabase } from '../lib/supabase';
+import { Check, Flag, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { fr } from '@/lib/fr';
+import { supabase } from '@/lib/supabase';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
+import { cn } from '@/lib/utils';
 
 /** Motifs proposés quand l'utilisateur met 👎. Ordre d'affichage. */
 export const FEEDBACK_REASONS = [
@@ -17,11 +21,6 @@ export const FEEDBACK_REASONS = [
 export type FeedbackReason = (typeof FEEDBACK_REASONS)[number];
 
 const MAX_COMMENT = 1000;
-
-const chipBase =
-  'tap rounded-full border px-3 py-1.5 text-xs font-medium transition-colors lg:min-h-0 lg:py-1';
-const chipOff = 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50';
-const chipOn = 'border-indigo-500 bg-indigo-50 text-indigo-700';
 
 interface JobFeedbackProps {
   jobId: string;
@@ -95,7 +94,8 @@ export default function JobFeedback({ jobId, userId }: JobFeedbackProps) {
 
   if (saved) {
     return (
-      <p className="mt-2 border-t border-indigo-100 pt-2 text-xs font-medium text-emerald-700">
+      <p className="mt-3 flex items-center gap-1.5 border-t border-border pt-3 text-xs font-medium text-emerald-700">
+        <Check aria-hidden="true" className="h-3.5 w-3.5" />
         {fr.feedback.thanks}
       </p>
     );
@@ -103,21 +103,25 @@ export default function JobFeedback({ jobId, userId }: JobFeedbackProps) {
 
   if (!open) {
     return (
-      <div className="mt-2 border-t border-indigo-100 pt-2">
+      <div className="mt-3 border-t border-border pt-3">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-slate-500">{fr.feedback.question}</span>
-          <button
+          <span className="me-1 text-xs text-muted-foreground">{fr.feedback.question}</span>
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             disabled={sending}
             onClick={() => void save(1, null, '')}
             aria-label={fr.feedback.helpful}
-            className="tap inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm leading-none transition-colors hover:bg-slate-50 disabled:opacity-50 lg:min-h-0 lg:py-1"
+            className="gap-1.5 text-muted-foreground"
           >
-            <span aria-hidden="true">👍</span>
-            <span className="text-xs font-medium text-slate-600">{fr.feedback.helpful}</span>
-          </button>
-          <button
+            <ThumbsUp aria-hidden="true" className="h-3.5 w-3.5" />
+            {fr.feedback.helpful}
+          </Button>
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             disabled={sending}
             onClick={() => {
               setOpen(true);
@@ -125,26 +129,29 @@ export default function JobFeedback({ jobId, userId }: JobFeedbackProps) {
               setError(null);
             }}
             aria-label={fr.feedback.notHelpful}
-            className="tap inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm leading-none transition-colors hover:bg-slate-50 disabled:opacity-50 lg:min-h-0 lg:py-1"
+            className="gap-1.5 text-muted-foreground"
           >
-            <span aria-hidden="true">👎</span>
-            <span className="text-xs font-medium text-slate-600">{fr.feedback.notHelpful}</span>
-          </button>
+            <ThumbsDown aria-hidden="true" className="h-3.5 w-3.5" />
+            {fr.feedback.notHelpful}
+          </Button>
         </div>
-        <button
+        <Button
           type="button"
+          variant="link"
+          size="sm"
           onClick={() => {
             setReason('wrong_math');
             setFocusComment(true);
             setError(null);
             setOpen(true);
           }}
-          className="mt-1 text-[11px] text-slate-500 underline underline-offset-2 hover:text-slate-700"
+          className="mt-1 h-auto gap-1 px-0 text-[11px] font-normal text-muted-foreground"
         >
+          <Flag aria-hidden="true" className="h-3 w-3" />
           {fr.feedback.report}
-        </button>
+        </Button>
         {error && (
-          <p className="mt-1 text-xs text-red-600" role="alert">
+          <p className="mt-2 rounded-lg bg-red-50 px-2.5 py-1.5 text-xs text-red-700" role="alert">
             {error}
           </p>
         )}
@@ -154,64 +161,65 @@ export default function JobFeedback({ jobId, userId }: JobFeedbackProps) {
 
   return (
     <form
-      className="mt-2 border-t border-indigo-100 pt-2"
+      className="mt-3 border-t border-border pt-3"
       onSubmit={(event) => {
         event.preventDefault();
         if (!sending) void save(-1, reason, comment);
       }}
     >
-      <p className="text-xs font-medium text-slate-600">{fr.feedback.reasonsTitle}</p>
+      <p className="text-xs font-semibold text-foreground">{fr.feedback.reasonsTitle}</p>
+
       <div className="mt-2 flex flex-wrap gap-1.5">
-        {FEEDBACK_REASONS.map((key) => (
-          <button
-            key={key}
-            type="button"
-            aria-pressed={reason === key}
-            onClick={() => setReason(key)}
-            className={`${chipBase} ${reason === key ? chipOn : chipOff}`}
-          >
-            {fr.feedback.reasons[key]}
-          </button>
-        ))}
+        {FEEDBACK_REASONS.map((key) => {
+          const selected = reason === key;
+          return (
+            <Button
+              key={key}
+              type="button"
+              size="sm"
+              variant={selected ? 'secondary' : 'outline'}
+              aria-pressed={selected}
+              onClick={() => setReason(key)}
+              className={cn('text-xs', selected && 'border-primary/30 font-semibold')}
+            >
+              {fr.feedback.reasons[key]}
+            </Button>
+          );
+        })}
       </div>
 
-      <label className="mt-2 block">
-        <span className="sr-only">{fr.feedback.comment}</span>
-        <textarea
+      <div className="mt-3">
+        <label htmlFor="feedback-comment" className="sr-only">
+          {fr.feedback.comment}
+        </label>
+        <Textarea
+          id="feedback-comment"
           ref={commentRef}
           value={comment}
           onChange={(event) => setComment(event.target.value)}
           maxLength={MAX_COMMENT}
           rows={2}
           placeholder={fr.feedback.commentPlaceholder}
-          className="w-full resize-y rounded-lg border border-slate-300 px-2.5 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+          className="min-h-[68px] resize-y"
         />
-      </label>
-      <p className="mt-1 text-right text-[11px] text-slate-400">
-        {fr.feedback.counter(comment.length, MAX_COMMENT)}
-      </p>
+        <p className="mt-1 text-end text-[11px] tabular-nums text-muted-foreground">
+          {fr.feedback.counter(comment.length, MAX_COMMENT)}
+        </p>
+      </div>
 
       {error && (
-        <p className="mt-1 text-xs text-red-600" role="alert">
+        <p className="mt-2 rounded-lg bg-red-50 px-2.5 py-1.5 text-xs text-red-700" role="alert">
           {error}
         </p>
       )}
 
       <div className="mt-2 flex flex-wrap gap-2">
-        <button
-          type="submit"
-          disabled={sending}
-          className="tap inline-flex items-center justify-center rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-indigo-300 lg:min-h-0 lg:py-1.5"
-        >
+        <Button type="submit" size="sm" disabled={sending}>
           {sending ? fr.feedback.sending : fr.feedback.send}
-        </button>
-        <button
-          type="button"
-          onClick={() => setOpen(false)}
-          className="tap inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-50 lg:min-h-0 lg:py-1.5"
-        >
+        </Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => setOpen(false)}>
           {fr.common.cancel}
-        </button>
+        </Button>
       </div>
     </form>
   );

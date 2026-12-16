@@ -1,21 +1,32 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import CreditsBadge from '../components/CreditsBadge';
-import { useAuth } from '../hooks/useAuth';
-import { useProfile } from '../hooks/useProfile';
-import { CONTACT } from '../lib/constants';
-import { fr } from '../lib/fr';
-import { supabase } from '../lib/supabase';
-import { mapAuthError } from './Login';
-
-const inputClass =
-  'tap w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 disabled:bg-slate-50';
+import {
+  ArrowLeft,
+  CircleCheck,
+  CircleExclamationPoint,
+  KeyRound,
+  LoaderPinwheel,
+  LogOut,
+} from 'lucide-react';
+import CreditsBadge from '@/components/CreditsBadge';
+import { useAuth } from '@/hooks/useAuth';
+import { useProfile } from '@/hooks/useProfile';
+import { CONTACT } from '@/lib/constants';
+import { fr } from '@/lib/fr';
+import { supabase } from '@/lib/supabase';
+import { mapAuthError } from '@/pages/Login';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-3 border-b border-slate-100 py-3 last:border-0">
-      <span className="text-sm text-slate-500">{label}</span>
-      <span className="min-w-0 text-right text-sm font-medium text-slate-900 [overflow-wrap:anywhere]">{children}</span>
+    <div className="flex items-center justify-between gap-4 border-b border-border py-3.5 last:border-0">
+      <span className="text-sm text-muted-foreground">{label}</span>
+      <span className="min-w-0 text-end text-sm font-medium text-foreground [overflow-wrap:anywhere]">
+        {children}
+      </span>
     </div>
   );
 }
@@ -65,114 +76,139 @@ export default function Account() {
   };
 
   return (
-    <div className="min-h-[100dvh] bg-slate-50 px-4 py-8 pb-[calc(2rem+env(safe-area-inset-bottom))] lg:pb-8">
-      <div className="mx-auto w-full max-w-md">
+    <div className="min-h-[100dvh] bg-background px-4 py-8 pb-[calc(2rem+env(safe-area-inset-bottom))]">
+      <main className="mx-auto w-full max-w-lg">
         <Link
           to="/"
-          className="text-sm font-medium text-indigo-600 hover:text-indigo-700"
+          className="inline-flex items-center gap-1.5 rounded-lg text-sm font-semibold text-primary transition-colors hover:text-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
-          ← {fr.account.backToChat}
+          <ArrowLeft aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />
+          {fr.account.backToChat}
         </Link>
 
-        <h1 className="mt-3 text-xl font-bold tracking-tight text-slate-900">
+        <h1 className="mt-4 text-2xl font-bold tracking-tight text-foreground">
           {fr.account.title}
         </h1>
 
-        <div className="mt-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <Card className="mt-4 p-5">
           {loading && !profile && (
-            <p className="text-sm text-slate-400">{fr.common.loading}</p>
+            <div className="space-y-4">
+              {[0, 1, 2, 3].map((index) => (
+                <div key={index} className="flex items-center justify-between gap-4">
+                  <Skeleton className="h-4 w-24" />
+                  <Skeleton className="h-4 w-32" />
+                </div>
+              ))}
+              <span className="sr-only">{fr.common.loading}</span>
+            </div>
           )}
 
           {!loading && error && (
-            <div className="text-sm text-red-600">
-              <p>{fr.account.loadError}</p>
-              <button
-                type="button"
-                onClick={() => void reload()}
-                className="mt-1 font-medium text-indigo-600 hover:text-indigo-700"
-              >
-                {fr.common.retry}
-              </button>
+            <div className="flex items-start gap-3">
+              <CircleExclamationPoint
+                aria-hidden="true"
+                className="mt-0.5 h-5 w-5 shrink-0 text-red-600"
+              />
+              <div>
+                <p className="text-sm font-medium text-red-800">{fr.account.loadError}</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void reload()}
+                  className="mt-2 border-red-200 text-red-700 hover:bg-red-50"
+                >
+                  {fr.common.retry}
+                </Button>
+              </div>
             </div>
           )}
 
           {profile && (
             <>
-              <Row label={fr.account.email}>{user?.email ?? '—'}</Row>
-              <Row label={fr.account.role}>
-                <span className="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
-                  {roleLabel}
-                </span>
-              </Row>
-              <Row label={fr.account.plan}>{planLabel}</Row>
-              <Row label={fr.account.credits}>
-                <CreditsBadge credits={profile.credits} />
-              </Row>
+              <div>
+                <Row label={fr.account.email}>{user?.email ?? '—'}</Row>
+                <Row label={fr.account.role}>
+                  <span className="inline-flex items-center rounded-full border border-primary/20 bg-secondary px-2.5 py-0.5 text-xs font-semibold text-secondary-foreground">
+                    {roleLabel}
+                  </span>
+                </Row>
+                <Row label={fr.account.plan}>{planLabel}</Row>
+                <Row label={fr.account.credits}>
+                  <CreditsBadge credits={profile.credits} />
+                </Row>
+              </div>
 
-              <p className="mt-4 rounded-lg bg-slate-50 px-3 py-2.5 text-xs leading-relaxed text-slate-600">
+              <p className="mt-4 rounded-xl border border-primary/15 bg-secondary/60 px-3.5 py-3 text-xs leading-relaxed text-foreground/80">
                 {fr.account.refill.replace('{contact}', CONTACT)}
               </p>
             </>
           )}
-        </div>
+        </Card>
 
-        <div className="mt-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <Card className="mt-4 p-5">
           {!showPasswordForm && (
-            <button
+            <Button
               type="button"
+              variant="outline"
               onClick={() => {
                 setShowPasswordForm(true);
                 setNotice(null);
                 setFormError(null);
               }}
-              className="tap w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+              className="w-full gap-2"
             >
+              <KeyRound aria-hidden="true" className="h-4 w-4" />
               {fr.account.changePassword}
-            </button>
+            </Button>
           )}
 
           {showPasswordForm && (
-            <form onSubmit={changePassword} className="space-y-3">
-              <label className="block">
-                <span className="mb-1 block text-sm font-medium text-slate-700">
+            <form onSubmit={changePassword} className="space-y-4">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="account-new-password"
+                  className="block text-sm font-medium text-foreground"
+                >
                   {fr.account.newPassword}
-                </span>
-                <input
+                </label>
+                <Input
+                  id="account-new-password"
                   type="password"
                   autoComplete="new-password"
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   placeholder={fr.auth.passwordPlaceholder}
                   disabled={busy}
-                  className={inputClass}
                 />
-              </label>
+              </div>
 
-              <label className="block">
-                <span className="mb-1 block text-sm font-medium text-slate-700">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="account-confirm-password"
+                  className="block text-sm font-medium text-foreground"
+                >
                   {fr.account.confirmPassword}
-                </span>
-                <input
+                </label>
+                <Input
+                  id="account-confirm-password"
                   type="password"
                   autoComplete="new-password"
                   value={confirm}
                   onChange={(event) => setConfirm(event.target.value)}
                   placeholder={fr.auth.passwordPlaceholder}
                   disabled={busy}
-                  className={inputClass}
                 />
-              </label>
+              </div>
 
-              <div className="flex flex-col gap-2 lg:flex-row">
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="tap w-full rounded-lg bg-indigo-600 px-3 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 disabled:bg-indigo-300 lg:flex-1"
-                >
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Button type="submit" disabled={busy} className="w-full sm:flex-1">
+                  {busy && <LoaderPinwheel aria-hidden="true" className="animate-spin" />}
                   {busy ? fr.account.savingPassword : fr.account.savePassword}
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="ghost"
                   onClick={() => {
                     setShowPasswordForm(false);
                     setFormError(null);
@@ -180,34 +216,43 @@ export default function Account() {
                     setConfirm('');
                   }}
                   disabled={busy}
-                  className="tap w-full rounded-lg px-3 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100 lg:w-auto"
+                  className="w-full sm:w-auto"
                 >
                   {fr.common.cancel}
-                </button>
+                </Button>
               </div>
             </form>
           )}
 
           {formError && (
-            <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+            <p
+              role="alert"
+              className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+            >
               {formError}
             </p>
           )}
           {notice && (
-            <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+            <p
+              role="status"
+              className="mt-3 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700"
+            >
+              <CircleCheck aria-hidden="true" className="h-4 w-4 shrink-0" />
               {notice}
             </p>
           )}
-        </div>
+        </Card>
 
-        <button
+        <Button
           type="button"
+          variant="ghost"
           onClick={() => void signOut()}
-          className="tap mt-4 w-full rounded-lg px-3 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100"
+          className="mt-4 w-full gap-2 text-muted-foreground"
         >
+          <LogOut aria-hidden="true" className="h-4 w-4" />
           {fr.nav.signOut}
-        </button>
-      </div>
+        </Button>
+      </main>
     </div>
   );
 }

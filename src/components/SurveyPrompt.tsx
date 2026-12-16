@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { fr } from '../lib/fr';
-import { supabase } from '../lib/supabase';
-import SurveyForm from './SurveyForm';
+import { Gift, Sparkles } from 'lucide-react';
+import { fr } from '@/lib/fr';
+import { supabase } from '@/lib/supabase';
+import SurveyForm from '@/components/SurveyForm';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 
 /** Nombre de « Plus tard » avant de ne plus montrer la carte. */
 const MAX_DISMISSALS = 3;
@@ -92,31 +95,45 @@ export default function SurveyPrompt({ userId, finishedTick, onReward }: SurveyP
   return (
     <>
       {showCard && (
-        <div className="mx-3 mt-2 rounded-xl border border-indigo-200 bg-indigo-50/70 p-3 lg:mx-0 lg:mb-2 lg:mt-0">
-          <p className="text-sm font-semibold text-slate-900">{fr.survey.title}</p>
-          <p className="mt-1 text-xs leading-relaxed text-slate-600">{fr.survey.body}</p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setOpen(true)}
-              className="tap inline-flex items-center justify-center rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 lg:min-h-0 lg:py-1.5"
+        <Card className="mb-2 border-amber-200 bg-amber-50 p-4 shadow-none">
+          <div className="flex items-start gap-3">
+            <span
+              aria-hidden="true"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-600"
             >
-              {fr.survey.answer}
-            </button>
-            <button
-              type="button"
-              onClick={dismiss}
-              className="tap inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-50 lg:min-h-0 lg:py-1.5"
-            >
-              {fr.survey.later}
-            </button>
+              <Gift className="h-5 w-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <p className="text-sm font-semibold leading-snug text-amber-950">
+                  {fr.survey.title}
+                </p>
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-200 bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                  <Sparkles aria-hidden="true" className="h-3 w-3" />
+                  +3 crédits
+                </span>
+              </div>
+              <p className="mt-1 text-xs leading-relaxed text-amber-900/80">{fr.survey.body}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button type="button" size="sm" onClick={() => setOpen(true)}>
+                  {fr.survey.answer}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={dismiss}
+                  className="border-amber-200 bg-white/70 text-amber-900 hover:bg-white"
+                >
+                  {fr.survey.later}
+                </Button>
+              </div>
+            </div>
           </div>
-        </div>
+        </Card>
       )}
 
-      {open && (
-        <SurveyForm onRecorded={recorded} onClose={() => setOpen(false)} />
-      )}
+      {open && <SurveyForm onRecorded={recorded} onClose={() => setOpen(false)} />}
     </>
   );
 }

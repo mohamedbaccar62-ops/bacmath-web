@@ -1,17 +1,34 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import Composer from '../components/Composer';
-import CreditsBadge from '../components/CreditsBadge';
-import MessageList from '../components/MessageList';
-import Sidebar from '../components/Sidebar';
-import SurveyPrompt from '../components/SurveyPrompt';
-import { useAuth } from '../hooks/useAuth';
-import { useJobs } from '../hooks/useJob';
-import { refreshProfile, useProfile } from '../hooks/useProfile';
-import { isTerminal, type Chapter, type ComposerPrefill } from '../lib/constants';
-import { fr } from '../lib/fr';
-import { supabase } from '../lib/supabase';
-import type { JobStatus } from '../lib/types';
+import {
+  ArrowRight,
+  BookOpen,
+  Box,
+  ChartLine,
+  CircleQuestionMark,
+  Dices,
+  Menu,
+  Orbit,
+  Sigma,
+  SquarePen,
+  TrendingUp,
+  type LucideIcon,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import Composer from '@/components/Composer';
+import CreditsBadge from '@/components/CreditsBadge';
+import MessageList from '@/components/MessageList';
+import Sidebar from '@/components/Sidebar';
+import SurveyPrompt from '@/components/SurveyPrompt';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { useAuth } from '@/hooks/useAuth';
+import { useJobs } from '@/hooks/useJob';
+import { refreshProfile, useProfile } from '@/hooks/useProfile';
+import { isTerminal, type Chapter, type ComposerPrefill } from '@/lib/constants';
+import { fr } from '@/lib/fr';
+import { supabase } from '@/lib/supabase';
+import type { JobStatus } from '@/lib/types';
 
 /** Carte d'exemple de l'écran d'accueil : pré-remplit le Composer. */
 type ExampleCard = {
@@ -19,6 +36,17 @@ type ExampleCard = {
   description: string;
   prefill: Omit<ComposerPrefill, 'key' | 'chapters'> & { chapters: readonly Chapter[] };
 };
+
+/** Icône lucide associée au thème de l'exemple (chapitres du programme). */
+function iconForExample(title: string): LucideIcon {
+  if (title.includes('complexe')) return Orbit;
+  if (title.includes('Suite')) return TrendingUp;
+  if (title.includes('Probabilit')) return Dices;
+  if (title.includes('intégral')) return Sigma;
+  if (title.includes('logarithme') || title.includes('exponentielle')) return ChartLine;
+  if (title.includes('espace')) return Box;
+  return BookOpen;
+}
 
 /** Code d'erreur renvoyé par la Edge Function (dans le corps de la réponse HTTP). */
 async function errorCodeFrom(error: unknown): Promise<string> {
@@ -51,7 +79,6 @@ export default function Chat() {
   const [notFound, setNotFound] = useState(false);
   const [prefill, setPrefill] = useState<ComposerPrefill | null>(null);
   const [sending, setSending] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
 
   const role = profile?.role ?? 'student';
 
@@ -81,12 +108,6 @@ export default function Chat() {
   useEffect(() => {
     setPrefill(null);
   }, [conversationId]);
-
-  useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 6000);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
 
   const activeJob = jobs.some((job) => !isTerminal(job.status));
 
@@ -122,17 +143,17 @@ export default function Chat() {
         });
 
         if (fnError) {
-          setToast(messageFor(await errorCodeFrom(fnError)));
+          toast.error(messageFor(await errorCodeFrom(fnError)));
           return false;
         }
 
         const payload = (data ?? {}) as { conversation_id?: string; error?: string };
         if (payload.error) {
-          setToast(messageFor(payload.error));
+          toast.error(messageFor(payload.error));
           return false;
         }
         if (!payload.conversation_id) {
-          setToast(fr.errors.generic);
+          toast.error(fr.errors.generic);
           return false;
         }
 
@@ -145,7 +166,7 @@ export default function Chat() {
         void reloadProfile();
         return true;
       } catch {
-        setToast(fr.errors.generic);
+        toast.error(fr.errors.generic);
         return false;
       } finally {
         setSending(false);
@@ -179,83 +200,122 @@ export default function Chat() {
     : fr.chat.headerTitle;
 
   return (
-    <div className="flex h-[100dvh] overflow-hidden bg-slate-50 lg:h-screen">
+    <div className="flex h-[100dvh] w-full overflow-hidden bg-background">
       <Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} />
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        {/* Barre supérieure : 56 px sur mobile, inchangée sur desktop. */}
-        <header className="flex h-14 shrink-0 items-center gap-1 border-b border-slate-200 bg-white px-2 lg:h-auto lg:gap-2 lg:px-3 lg:py-3">
-          <button
+      <div className="relative flex min-w-0 flex-1 flex-col">
+        {/* Barre supérieure discrète : menu (mobile), titre, crédits, nouvelle conversation. */}
+        <header className="sticky top-0 z-20 flex min-h-14 shrink-0 items-center gap-1.5 border-b border-border bg-background/85 px-2 pt-[env(safe-area-inset-top)] backdrop-blur-md lg:min-h-16 lg:gap-3 lg:px-6">
+          <Button
             type="button"
+            variant="ghost"
+            size="icon"
             onClick={() => setMenuOpen(true)}
             aria-label={fr.nav.openMenu}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-lg leading-none text-slate-600 hover:bg-slate-100 lg:hidden"
+            className="shrink-0 lg:hidden"
           >
-            ☰
-          </button>
-          <h1 className="min-w-0 flex-1 truncate text-center text-sm font-semibold text-slate-900 lg:text-left">
+            <Menu />
+          </Button>
+
+          <h1 className="min-w-0 flex-1 truncate text-center text-sm font-semibold tracking-tight text-foreground lg:text-start lg:text-base">
             {headerTitle}
           </h1>
-          <div className="flex shrink-0 items-center gap-1 lg:hidden">
+
+          <div className="flex shrink-0 items-center gap-1.5">
             <CreditsBadge credits={profile?.credits ?? null} loading={profileLoading} />
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon"
               onClick={startNewConversation}
               aria-label={fr.chat.newConversation}
-              className="flex h-11 w-11 items-center justify-center rounded-lg text-2xl font-semibold leading-none text-indigo-600 hover:bg-indigo-50"
+              title={fr.chat.newConversation}
+              className="text-primary hover:bg-secondary"
             >
-              +
-            </button>
+              <SquarePen />
+            </Button>
           </div>
         </header>
 
         <main
           data-chat-scroll
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 lg:py-6"
+          className="scrollbar-quiet min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-8 pt-5 sm:px-6"
         >
           <div className="mx-auto w-full max-w-2xl">
             {!conversationId && (
               <>
-                <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-                  {fr.chat.emptyTitle}
-                </h2>
-                <p className="mt-2 text-sm text-slate-500">{fr.chat.emptySubtitle}</p>
+                {/* En-tête d'accueil : seul endroit avec un dégradé, très léger. */}
+                <section className="rounded-2xl border border-white/70 bg-gradient-to-b from-indigo-50/90 via-white to-white p-6 shadow-soft sm:p-8">
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary"
+                  >
+                    <Sigma className="h-5 w-5" />
+                  </span>
+                  <h2 className="mt-4 text-2xl font-bold leading-tight tracking-tight text-foreground sm:text-3xl">
+                    {fr.chat.emptyTitle}
+                  </h2>
+                  <p className="mt-2 max-w-prose text-sm leading-relaxed text-muted-foreground">
+                    {fr.chat.emptySubtitle}
+                  </p>
+                </section>
 
-                <h3 className="mt-8 hidden text-xs font-semibold uppercase tracking-wide text-slate-400 lg:block">
-                  {fr.chat.examplesTitle}
-                </h3>
-                <ul className="mt-5 grid gap-3 lg:mt-3 lg:grid-cols-3">
-                  {examples.map((example) => (
-                    <li key={example.title}>
-                      <button
-                        type="button"
-                        onClick={() => applyExample(example)}
-                        className="tap h-full w-full rounded-xl border border-slate-200 bg-white p-4 text-left transition-colors hover:border-indigo-300 hover:bg-indigo-50/40 focus:outline-none focus:ring-2 focus:ring-indigo-200"
-                      >
-                        <span className="block text-sm font-semibold text-slate-900">
-                          {example.title}
-                        </span>
-                        <span className="mt-1.5 block text-xs leading-relaxed text-slate-500">
-                          {example.description}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
+                <h3 className="eyebrow mt-6">{fr.chat.examplesTitle}</h3>
+
+                <ul className="mt-3 grid gap-3 lg:grid-cols-3">
+                  {examples.map((example) => {
+                    const Icon = iconForExample(example.title);
+                    return (
+                      <li key={example.title}>
+                        <button
+                          type="button"
+                          onClick={() => applyExample(example)}
+                          className="tap group flex h-full w-full flex-col rounded-2xl border border-border bg-card p-4 text-start shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-soft-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="flex h-11 w-11 items-center justify-center rounded-xl bg-secondary text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground"
+                          >
+                            <Icon className="h-5 w-5" />
+                          </span>
+                          <span className="mt-3 block text-sm font-semibold leading-snug text-foreground">
+                            {example.title}
+                          </span>
+                          <span className="mt-1.5 block flex-1 text-xs leading-relaxed text-muted-foreground">
+                            {example.description}
+                          </span>
+                          <ArrowRight
+                            aria-hidden="true"
+                            className="mt-3 h-4 w-4 text-primary transition-transform group-hover:translate-x-0.5"
+                          />
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ul>
               </>
             )}
 
             {conversationId && notFound && (
-              <div className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center">
-                <p className="text-sm text-slate-600">{fr.chat.conversationNotFound}</p>
-                <button
+              <Card className="border-dashed p-8 text-center">
+                <span
+                  aria-hidden="true"
+                  className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-muted text-muted-foreground"
+                >
+                  <CircleQuestionMark className="h-6 w-6" />
+                </span>
+                <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
+                  {fr.chat.conversationNotFound}
+                </p>
+                <Button
                   type="button"
+                  variant="outline"
                   onClick={() => navigate('/')}
-                  className="tap mt-3 text-sm font-medium text-indigo-600 hover:text-indigo-700"
+                  className="mt-4"
                 >
                   {fr.chat.newConversation}
-                </button>
-              </div>
+                </Button>
+              </Card>
             )}
 
             {conversationId && !notFound && (
@@ -272,7 +332,7 @@ export default function Chat() {
         </main>
 
         {!notFound && (
-          <div className="shrink-0 border-t border-slate-200 bg-white shadow-[0_-2px_10px_rgba(15,23,42,0.05)] lg:px-3 lg:py-3 lg:shadow-none">
+          <div className="shrink-0 border-t border-border bg-background px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2 lg:px-6 lg:py-4">
             <div className="mx-auto w-full max-w-2xl">
               {user && (
                 <SurveyPrompt
@@ -292,25 +352,6 @@ export default function Chat() {
           </div>
         )}
       </div>
-
-      {toast && (
-        <div
-          role="alert"
-          className="fixed left-1/2 z-50 w-[calc(100%-1.5rem)] max-w-md -translate-x-1/2 rounded-xl bg-slate-900 px-4 py-3 text-sm text-white shadow-lg bottom-[calc(6rem+env(safe-area-inset-bottom))] lg:bottom-28"
-        >
-          <div className="flex items-start gap-3">
-            <p className="flex-1">{toast}</p>
-            <button
-              type="button"
-              onClick={() => setToast(null)}
-              aria-label={fr.common.close}
-              className="text-slate-400 hover:text-white"
-            >
-              ✕
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

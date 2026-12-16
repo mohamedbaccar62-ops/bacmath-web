@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { NavLink, useNavigate, useParams } from 'react-router-dom';
-import { supabase } from '../lib/supabase';
-import { fr } from '../lib/fr';
-import type { Conversation } from '../lib/types';
-import { useAuth } from '../hooks/useAuth';
-import { useProfile } from '../hooks/useProfile';
-import CreditsBadge from './CreditsBadge';
+import { LogOut, MessageSquare, Plus, Sigma, Trash, User, X } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
+import { fr } from '@/lib/fr';
+import type { Conversation } from '@/lib/types';
+import { useAuth } from '@/hooks/useAuth';
+import { useProfile } from '@/hooks/useProfile';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { cn } from '@/lib/utils';
 
 function formatDate(iso: string): string {
   const date = new Date(iso);
@@ -15,7 +18,8 @@ function formatDate(iso: string): string {
 
 export default function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { user, signOut } = useAuth();
-  const { reload, profile, loading: profileLoading } = useProfile(user?.id);
+  // Le profil reste rechargé à chaque changement de route pour suivre les crédits.
+  const { reload } = useProfile(user?.id);
   const navigate = useNavigate();
   const { conversationId } = useParams<{ conversationId: string }>();
 
@@ -74,61 +78,95 @@ export default function Sidebar({ open, onClose }: { open: boolean; onClose: () 
       <div
         onClick={onClose}
         aria-hidden="true"
-        className={`fixed inset-0 z-30 bg-slate-900/60 lg:hidden ${
-          open ? 'block' : 'hidden'
-        }`}
+        className={cn(
+          'fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-sm transition-opacity lg:hidden',
+          open ? 'opacity-100' : 'pointer-events-none opacity-0',
+        )}
       />
 
       <aside
         aria-label={fr.nav.conversations}
-        className={`fixed inset-y-0 left-0 z-40 flex w-[280px] max-w-[85vw] flex-col border-r border-slate-200 bg-white pt-[env(safe-area-inset-top)] shadow-xl transition-transform duration-200 lg:static lg:z-auto lg:w-[280px] lg:max-w-none lg:translate-x-0 lg:pt-0 lg:shadow-none ${
-          open ? 'translate-x-0' : '-translate-x-full'
-        }`}
+        className={cn(
+          'fixed inset-y-0 start-0 z-50 flex w-[300px] max-w-[86vw] flex-col border-e border-border bg-card pt-[env(safe-area-inset-top)] shadow-soft-lg transition-transform duration-200 ease-out lg:static lg:z-auto lg:w-72 lg:max-w-none lg:translate-x-0 lg:border-e lg:shadow-none',
+          open
+            ? 'translate-x-0'
+            : '-translate-x-full rtl:translate-x-full lg:translate-x-0',
+        )}
       >
-        <div className="flex items-center justify-between px-4 pb-2 pt-4">
-          <span className="text-base font-bold tracking-tight text-slate-900">{fr.app.name}</span>
-          <button
+        <div className="flex items-center justify-between gap-2 px-4 pb-3 pt-4">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span
+              aria-hidden="true"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-soft"
+            >
+              <Sigma className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-bold tracking-tight text-foreground">
+                {fr.app.name}
+              </p>
+            </div>
+          </div>
+          <Button
             type="button"
+            variant="ghost"
+            size="icon"
             onClick={onClose}
             aria-label={fr.nav.closeMenu}
-            className="tap flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 lg:hidden"
+            className="lg:hidden"
           >
-            ✕
-          </button>
+            <X />
+          </Button>
         </div>
 
         <div className="px-3 pb-3">
-          <button
+          <Button
             type="button"
             onClick={newConversation}
-            className="tap w-full rounded-lg bg-indigo-600 px-3 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700"
+            className="w-full justify-start gap-2 px-3"
+            aria-label={fr.nav.newConversation}
           >
+            <Plus />
             {fr.nav.newConversation}
-          </button>
+          </Button>
         </div>
 
-        <div className="px-4 pb-1 text-xs font-semibold uppercase tracking-wide text-slate-400">
-          {fr.nav.conversations}
+        <div className="flex items-center justify-between px-4 pb-1.5">
+          <span className="eyebrow">{fr.nav.conversations}</span>
+          {conversations.length > 0 && (
+            <span className="text-[11px] font-medium tabular-nums text-muted-foreground">
+              {conversations.length}
+            </span>
+          )}
         </div>
 
-        <nav className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-          {loading && <p className="px-2 py-3 text-sm text-slate-400">{fr.common.loading}</p>}
+        <nav className="scrollbar-quiet min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+          {loading && (
+            <div className="space-y-1.5 px-1 py-1">
+              {[0, 1, 2, 3, 4].map((index) => (
+                <Skeleton key={index} className="h-11 w-full rounded-lg" />
+              ))}
+            </div>
+          )}
 
           {!loading && error && (
-            <div className="px-2 py-3 text-sm text-red-600">
+            <div className="mx-1 mt-1 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
               <p>{error}</p>
-              <button
+              <Button
                 type="button"
+                variant="link"
                 onClick={() => void loadConversations()}
-                className="tap mt-1 font-medium text-indigo-600 hover:text-indigo-700"
+                className="mt-1 h-auto p-0 text-xs text-red-700"
               >
                 {fr.common.retry}
-              </button>
+              </Button>
             </div>
           )}
 
           {!loading && !error && conversations.length === 0 && (
-            <p className="px-2 py-3 text-sm text-slate-400">{fr.nav.noConversations}</p>
+            <p className="px-2 py-3 text-sm leading-relaxed text-muted-foreground">
+              {fr.nav.noConversations}
+            </p>
           )}
 
           <ul className="space-y-0.5">
@@ -139,48 +177,59 @@ export default function Sidebar({ open, onClose }: { open: boolean; onClose: () 
                   <NavLink
                     to={`/c/${conversation.id}`}
                     onClick={onClose}
-                    className={`tap flex items-center gap-2 rounded-lg py-2 pl-2 pr-12 text-sm transition-colors lg:pr-9 ${
+                    className={cn(
+                      'tap flex items-center gap-2.5 rounded-lg py-2 ps-2.5 pe-12 text-sm transition-colors lg:pe-10',
                       active
-                        ? 'bg-indigo-50 font-medium text-indigo-700'
-                        : 'text-slate-700 hover:bg-slate-100'
-                    }`}
+                        ? 'bg-secondary font-semibold text-primary'
+                        : 'text-foreground/80 hover:bg-muted hover:text-foreground',
+                    )}
                   >
+                    <MessageSquare
+                      aria-hidden="true"
+                      className={cn(
+                        'h-4 w-4 shrink-0',
+                        active ? 'text-primary' : 'text-muted-foreground',
+                      )}
+                    />
                     <span className="truncate">
                       {conversation.title?.trim() || fr.nav.untitledConversation}
                     </span>
-                    <span className="ml-auto shrink-0 text-xs text-slate-400">
+                    <span className="ms-auto shrink-0 text-[11px] tabular-nums text-muted-foreground">
                       {formatDate(conversation.created_at)}
                     </span>
                   </NavLink>
                   {/* Toujours visible sur mobile, au survol sur desktop. */}
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="icon"
                     onClick={() => void remove(conversation)}
                     aria-label={fr.common.delete}
                     title={fr.common.delete}
-                    className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-600 lg:invisible lg:h-auto lg:w-auto lg:p-1.5 lg:group-hover:visible lg:focus:visible"
+                    className="absolute end-1 top-1/2 h-11 w-11 -translate-y-1/2 text-muted-foreground hover:bg-red-50 hover:text-red-600 lg:invisible lg:h-8 lg:w-8 lg:group-hover:visible lg:focus:visible"
                   >
-                    🗑
-                  </button>
+                    <Trash className="h-4 w-4" />
+                  </Button>
                 </li>
               );
             })}
           </ul>
         </nav>
 
-        <div className="border-t border-slate-200 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:pb-3">
-          <div className="mb-2 hidden px-1 lg:block">
-            <CreditsBadge credits={profile?.credits ?? null} loading={profileLoading} />
-          </div>
+        <div className="border-t border-border p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:pb-3">
           <NavLink
             to="/account"
             onClick={onClose}
             className={({ isActive }) =>
-              `tap block rounded-lg px-2 py-2 text-sm ${
-                isActive ? 'bg-slate-100 font-medium text-slate-900' : 'text-slate-700 hover:bg-slate-100'
-              }`
+              cn(
+                'tap flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors',
+                isActive
+                  ? 'bg-secondary font-semibold text-primary'
+                  : 'text-foreground/80 hover:bg-muted hover:text-foreground',
+              )
             }
           >
+            <User aria-hidden="true" className="h-4 w-4 shrink-0" />
             {fr.nav.account}
           </NavLink>
           <button
@@ -189,8 +238,9 @@ export default function Sidebar({ open, onClose }: { open: boolean; onClose: () 
               void signOut();
               onClose();
             }}
-            className="tap block w-full rounded-lg px-2 py-2 text-left text-sm text-slate-700 hover:bg-slate-100"
+            className="tap flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-start text-sm text-foreground/80 transition-colors hover:bg-muted hover:text-foreground"
           >
+            <LogOut aria-hidden="true" className="h-4 w-4 shrink-0" />
             {fr.nav.signOut}
           </button>
         </div>

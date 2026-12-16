@@ -1,8 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { useAuth } from '../hooks/useAuth';
-import { supabase } from '../lib/supabase';
-import { fr } from '../lib/fr';
+import { CircleCheck, CircleExclamationPoint, Sigma } from 'lucide-react';
+import { useAuth } from '@/hooks/useAuth';
+import { supabase } from '@/lib/supabase';
+import { fr } from '@/lib/fr';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 type Tab = 'signin' | 'signup';
 
@@ -98,99 +103,101 @@ export default function Login() {
   };
 
   return (
-    <div className="flex min-h-[100dvh] items-center justify-center bg-slate-50 px-4 py-10 pb-[calc(2.5rem+env(safe-area-inset-bottom))] lg:pb-10">
-      <div className="w-full max-w-[400px] lg:max-w-sm">
+    <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-background px-4 py-10 pb-[calc(2.5rem+env(safe-area-inset-bottom))]">
+      <div className="w-full max-w-[400px]">
         <div className="mb-6 text-center">
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">{fr.app.name}</h1>
-          <p className="mt-1 text-sm text-slate-500">{fr.app.tagline}</p>
+          <span
+            aria-hidden="true"
+            className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-soft"
+          >
+            <Sigma className="h-7 w-7" />
+          </span>
+          <h1 className="mt-3 text-2xl font-bold tracking-tight text-foreground">
+            {fr.app.name}
+          </h1>
+          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{fr.app.tagline}</p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="mb-5 grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1">
-            {(
-              [
-                ['signin', fr.auth.signInTab],
-                ['signup', fr.auth.signUpTab],
-              ] as [Tab, string][]
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => switchTab(key)}
-                className={`tap rounded-md px-3 py-2 text-sm font-medium transition-colors ${
-                  tab === key
-                    ? 'bg-white text-indigo-600 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+        <Card className="p-5 shadow-soft sm:p-6">
+          <Tabs value={tab} onValueChange={(value) => switchTab(value as Tab)}>
+            <TabsList className="!grid w-full grid-cols-2">
+              <TabsTrigger value="signin">{fr.auth.signInTab}</TabsTrigger>
+              <TabsTrigger value="signup">{fr.auth.signUpTab}</TabsTrigger>
+            </TabsList>
+          </Tabs>
 
-          <form onSubmit={submit} className="space-y-3">
-            <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">{fr.auth.email}</span>
-              <input
+          <form onSubmit={submit} className="mt-5 space-y-4">
+            <div className="space-y-1.5">
+              <label htmlFor="login-email" className="block text-sm font-medium text-foreground">
+                {fr.auth.email}
+              </label>
+              <Input
+                id="login-email"
                 type="email"
                 autoComplete="email"
                 inputMode="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(event) => setEmail(event.target.value)}
                 placeholder={fr.auth.emailPlaceholder}
                 disabled={busy}
-                className="tap w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 disabled:bg-slate-50"
               />
-            </label>
+            </div>
 
-            <label className="block">
-              <span className="mb-1 block text-sm font-medium text-slate-700">
+            <div className="space-y-1.5">
+              <label htmlFor="login-password" className="block text-sm font-medium text-foreground">
                 {fr.auth.password}
-              </span>
-              <input
+              </label>
+              <Input
+                id="login-password"
                 type="password"
                 autoComplete={tab === 'signin' ? 'current-password' : 'new-password'}
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(event) => setPassword(event.target.value)}
                 placeholder={
                   tab === 'signin'
                     ? fr.auth.passwordPlaceholderSignIn
                     : fr.auth.passwordPlaceholder
                 }
                 disabled={busy}
-                className="tap w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 disabled:bg-slate-50"
               />
-            </label>
+            </div>
 
-            {/* Mobile : lien juste sous le mot de passe. */}
-            <button
-              type="button"
-              onClick={forgotPassword}
-              disabled={busy}
-              className="tap -mt-1 w-full text-right text-xs font-medium text-indigo-600 hover:text-indigo-700 disabled:text-slate-400 lg:hidden"
-            >
-              {fr.auth.forgotPassword}
-            </button>
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                onClick={forgotPassword}
+                disabled={busy}
+                className="h-auto p-0 text-xs"
+              >
+                {fr.auth.forgotPassword}
+              </Button>
+            </div>
 
             {error && (
-              <p
-                role="alert"
-                className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"
-              >
-                {error}
-              </p>
+              <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                <CircleExclamationPoint
+                  aria-hidden="true"
+                  className="mt-0.5 h-4 w-4 shrink-0 text-red-600"
+                />
+                <p role="alert">{error}</p>
+              </div>
             )}
             {notice && (
-              <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
-                {notice}
-              </p>
+              <div
+                role="status"
+                className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700"
+              >
+                <CircleCheck
+                  aria-hidden="true"
+                  className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600"
+                />
+                <p>{notice}</p>
+              </div>
             )}
 
-            <button
-              type="submit"
-              disabled={busy}
-              className="tap w-full rounded-lg bg-indigo-600 px-3 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-indigo-300"
-            >
+            <Button type="submit" disabled={busy} className="w-full">
               {busy
                 ? tab === 'signin'
                   ? fr.auth.signingIn
@@ -198,18 +205,9 @@ export default function Login() {
                 : tab === 'signin'
                   ? fr.auth.signIn
                   : fr.auth.signUp}
-            </button>
+            </Button>
           </form>
-
-          <button
-            type="button"
-            onClick={forgotPassword}
-            disabled={busy}
-            className="tap mt-4 hidden w-full text-center text-sm font-medium text-indigo-600 hover:text-indigo-700 disabled:text-slate-400 lg:block"
-          >
-            {fr.auth.forgotPassword}
-          </button>
-        </div>
+        </Card>
       </div>
     </div>
   );

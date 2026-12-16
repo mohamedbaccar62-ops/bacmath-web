@@ -1,7 +1,10 @@
-import { fr } from '../lib/fr';
-import type { Job } from '../lib/types';
-import PdfCard from './PdfCard';
-import StepTracker from './StepTracker';
+import { CircleExclamationPoint, CircleX, RotateCcw } from 'lucide-react';
+import { fr } from '@/lib/fr';
+import type { Job } from '@/lib/types';
+import { CHAPTERS } from '@/lib/constants';
+import PdfCard from '@/components/PdfCard';
+import StepTracker from '@/components/StepTracker';
+import { Button } from '@/components/ui/button';
 
 interface AssistantBubbleProps {
   job: Job;
@@ -10,54 +13,81 @@ interface AssistantBubbleProps {
   retryDisabled?: boolean;
 }
 
-/** Réponse de l'application, alignée à gauche : étapes, texte ou erreur. */
+/** Chapitre et barème visibles dans le prompt, pour les badges du PdfCard. */
+function badgesFromPrompt(prompt: string): { chapter?: string; points?: number } {
+  const chapter = CHAPTERS.find((item) => prompt.includes(item));
+  const match = prompt.match(/\bsur\s+(\d+)\s+points\b/i);
+  const points = match ? Number(match[1]) : undefined;
+  return { chapter, points: Number.isFinite(points) ? points : undefined };
+}
+
+/** Réponse de l'application, alignée en début de ligne : étapes, texte ou erreur. */
 export default function AssistantBubble({ job, onRetry, retryDisabled }: AssistantBubbleProps) {
+  const { chapter, points } = badgesFromPrompt(job.prompt);
+
   return (
     <div className="flex justify-start">
-      <div className="w-full max-w-full rounded-xl rounded-bl-sm border border-slate-200 bg-white px-3 py-2.5 shadow-sm lg:max-w-[85%] lg:px-4 lg:py-3">
+      <div className="w-full max-w-full rounded-2xl rounded-ss-md border border-border bg-card px-4 py-3.5 shadow-soft lg:max-w-[88%]">
         {job.status === 'done' && (
           <>
             {job.chat?.trim() ? (
-              <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-700">
+              <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">
                 {job.chat}
               </p>
             ) : null}
             {job.pdf_url ? (
-              <div className="mt-3">
-                <PdfCard url={job.pdf_url} jobId={job.id} />
+              <div className={job.chat?.trim() ? 'mt-3' : ''}>
+                <PdfCard
+                  url={job.pdf_url}
+                  jobId={job.id}
+                  chapter={chapter}
+                  points={points}
+                />
               </div>
             ) : (
-              <p className="mt-1 text-sm text-slate-500">{fr.jobs.pdfMissing}</p>
+              <p className="text-sm text-muted-foreground">{fr.jobs.pdfMissing}</p>
             )}
           </>
         )}
 
         {job.status === 'error' && job.error === 'cancelled' && (
-          <p className="w-full rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600">
-            {fr.jobs.cancelled}
-          </p>
+          <div className="flex items-start gap-3 rounded-xl border border-border bg-muted/60 p-3.5">
+            <CircleX aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
+            <p className="text-sm leading-relaxed text-muted-foreground">{fr.jobs.cancelled}</p>
+          </div>
         )}
 
         {job.status === 'error' && job.error !== 'cancelled' && (
-          <div className="w-full rounded-lg border border-red-200 bg-red-50 p-3">
-            <p className="text-sm font-medium text-red-800">
-              {job.error === 'no_document' ? fr.jobs.failedNoDocument : fr.jobs.failed}
-            </p>
-            <button
-              type="button"
-              onClick={() => onRetry(job.prompt)}
-              disabled={retryDisabled}
-              className="tap mt-2 inline-flex items-center rounded-lg bg-white px-3 py-2 text-xs font-semibold text-red-700 shadow-sm ring-1 ring-red-200 transition-colors hover:bg-red-100 disabled:cursor-not-allowed disabled:text-red-300 lg:py-1.5"
-            >
-              {fr.common.retry}
-            </button>
+          <div className="rounded-xl border border-red-200 bg-red-50 p-4">
+            <div className="flex items-start gap-3">
+              <CircleExclamationPoint
+                aria-hidden="true"
+                className="mt-0.5 h-5 w-5 shrink-0 text-red-600"
+              />
+              <div className="min-w-0">
+                <p className="text-sm font-semibold leading-relaxed text-red-800">
+                  {job.error === 'no_document' ? fr.jobs.failedNoDocument : fr.jobs.failed}
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onRetry(job.prompt)}
+                  disabled={retryDisabled}
+                  className="mt-3 border-red-200 bg-white text-red-700 hover:bg-red-100 hover:text-red-800"
+                >
+                  <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
+                  {fr.common.retry}
+                </Button>
+              </div>
+            </div>
           </div>
         )}
 
         {job.status !== 'done' && job.status !== 'error' && (
           <>
             <StepTracker status={job.status} />
-            <p className="mt-3 text-xs leading-relaxed text-slate-500">
+            <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
               {fr.jobs.estimated} {fr.jobs.canLeave}
             </p>
           </>

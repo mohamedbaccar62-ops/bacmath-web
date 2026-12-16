@@ -3,6 +3,44 @@
 @tailwind utilities;
 
 @layer base {
+  /* Design tokens — shadcn/ui HSL format, ready for a `.dark` block later. */
+  :root {
+    --background: 210 40% 98%; /* #F8FAFC */
+    --foreground: 222 47% 11%; /* #0F172A */
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 47% 11%;
+    --primary: 243 75% 59%; /* #4F46E5 */
+    --primary-foreground: 0 0% 100%;
+    --secondary: 226 100% 97%; /* #EEF2FF highlight tint */
+    --secondary-foreground: 243 75% 59%;
+    --muted: 210 40% 96%; /* #F1F5F9 */
+    --muted-foreground: 215 16% 47%; /* #64748B */
+    --accent: 226 100% 97%;
+    --accent-foreground: 243 75% 59%;
+    --destructive: 0 72% 51%; /* #DC2626 */
+    --destructive-foreground: 0 0% 100%;
+    --success: 160 84% 39%; /* #10B981 */
+    --success-foreground: 0 0% 100%;
+    --warning: 38 92% 50%; /* #F59E0B — accent ambre (crédits, enquête) */
+    --warning-foreground: 222 47% 11%;
+    --highlight: 226 100% 97%; /* #EEF2FF */
+    --border: 214 32% 91%; /* #E2E8F0 */
+    --input: 214 32% 91%;
+    --ring: 243 75% 59%;
+    --radius: 0.75rem; /* 12px inputs/buttons, cards use rounded-2xl (16px) */
+    --chart-1: 243 75% 59%;
+    --chart-2: 160 84% 39%;
+    --chart-3: 38 92% 50%;
+    --chart-4: 215 16% 47%;
+    --chart-5: 222 47% 11%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
   html {
     -webkit-text-size-adjust: 100%;
   }
@@ -14,7 +52,9 @@
   }
 
   body {
-    @apply bg-slate-50 text-slate-800 antialiased;
+    @apply bg-background text-foreground antialiased;
+    font-synthesis-weight: none;
+    text-rendering: optimizeLegibility;
   }
 
   /* Mobile (< 1024 px) : 16px minimum pour éviter le zoom automatique iOS. */
@@ -25,13 +65,45 @@
       font-size: 16px !important;
     }
   }
+
+  ::selection {
+    @apply bg-primary/15 text-foreground;
+  }
 }
 
 @layer components {
   /* Zone tactile confortable sur mobile seulement : le desktop ne bouge pas. */
   @media (max-width: 1023px) {
-    .tap {
+    .tap,
+    button {
       min-height: 44px;
     }
+  }
+
+  /* Fine couche de profondeur sous les cartes, sans lourdeur. */
+  .surface {
+    @apply rounded-2xl border border-border bg-card shadow-soft;
+  }
+
+  .eyebrow {
+    @apply text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground;
+  }
+}
+
+/* Scrollbar discrète dans les zones qui défilent. */
+@layer utilities {
+  .scrollbar-quiet {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--border)) transparent;
+  }
+
+  .scrollbar-quiet::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  .scrollbar-quiet::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    background-color: hsl(var(--border));
   }
 }

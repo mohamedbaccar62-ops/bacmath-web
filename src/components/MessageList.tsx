@@ -1,8 +1,11 @@
 import { useEffect, useRef } from 'react';
-import { fr } from '../lib/fr';
-import type { Job } from '../lib/types';
-import AssistantBubble from './AssistantBubble';
-import UserBubble from './UserBubble';
+import { CircleExclamationPoint, MessageSquare } from 'lucide-react';
+import { fr } from '@/lib/fr';
+import type { Job } from '@/lib/types';
+import AssistantBubble from '@/components/AssistantBubble';
+import UserBubble from '@/components/UserBubble';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 
 interface MessageListProps {
   jobs: Job[];
@@ -39,30 +42,59 @@ export default function MessageList({
   }, [jobs.length, last?.status, last?.pdf_url]);
 
   if (loading) {
-    return <p className="py-6 text-center text-sm text-slate-400">{fr.common.loading}</p>;
+    return (
+      <div className="space-y-6" aria-busy="true">
+        {[0, 1, 2].map((index) => (
+          <div key={index} className="space-y-2">
+            <div className="flex justify-end">
+              <Skeleton className="h-11 w-3/5 rounded-2xl" />
+            </div>
+            <Skeleton className="h-28 w-full rounded-2xl" />
+          </div>
+        ))}
+        <span className="sr-only">{fr.common.loading}</span>
+      </div>
+    );
   }
 
   if (error) {
     return (
-      <div className="py-6 text-center text-sm text-red-600">
-        <p>{error}</p>
-        <button
-          type="button"
-          onClick={onRetryLoad}
-          className="mt-2 font-medium text-indigo-600 hover:text-indigo-700"
-        >
-          {fr.common.retry}
-        </button>
+      <div className="flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+        <CircleExclamationPoint aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
+        <div>
+          <p role="alert">{error}</p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onRetryLoad}
+            className="mt-2 border-red-200 bg-white text-red-700 hover:bg-red-100 hover:text-red-800"
+          >
+            {fr.common.retry}
+          </Button>
+        </div>
       </div>
     );
   }
 
   if (jobs.length === 0) {
-    return <p className="py-6 text-center text-sm text-slate-500">{fr.chat.conversationEmpty}</p>;
+    return (
+      <div className="flex flex-col items-center py-10 text-center">
+        <span
+          aria-hidden="true"
+          className="flex h-12 w-12 items-center justify-center rounded-2xl bg-muted text-muted-foreground"
+        >
+          <MessageSquare className="h-5 w-5" />
+        </span>
+        <p className="mt-3 max-w-xs text-sm leading-relaxed text-muted-foreground">
+          {fr.chat.conversationEmpty}
+        </p>
+      </div>
+    );
   }
 
   return (
-    <div className="space-y-3 sm:space-y-4">
+    <div className="space-y-6">
       {jobs.map((job) => (
         <div key={job.id} className="space-y-2">
           <UserBubble prompt={job.prompt} />
