@@ -24,7 +24,7 @@ export default function AssistantBubble({ job, onRetry, retryDisabled }: Assista
             ) : null}
             {job.pdf_url ? (
               <div className="mt-3">
-                <PdfCard url={job.pdf_url} />
+                <PdfCard url={job.pdf_url} jobId={job.id} />
               </div>
             ) : (
               <p className="mt-1 text-sm text-slate-500">{fr.jobs.pdfMissing}</p>

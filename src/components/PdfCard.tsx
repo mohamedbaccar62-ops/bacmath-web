@@ -1,10 +1,15 @@
+import { useAuth } from '../hooks/useAuth';
 import { fr } from '../lib/fr';
+import JobFeedback from './JobFeedback';
 
 /**
  * Carte du PDF généré : téléchargement direct + ouverture dans un nouvel onglet.
  * Pas d'aperçu iframe : peu fiable sur mobile et en cross-origin.
+ * L'avis (👍 / 👎) vit sous les boutons, dans la même carte.
  */
-export default function PdfCard({ url }: { url: string }) {
+export default function PdfCard({ url, jobId }: { url: string; jobId: string }) {
+  const { user } = useAuth();
+
   return (
     <div className="w-full rounded-xl border border-indigo-100 bg-indigo-50/60 p-3">
       <div className="flex items-start gap-3">
@@ -36,6 +41,7 @@ export default function PdfCard({ url }: { url: string }) {
               {fr.jobs.open}
             </a>
           </div>
+          {user && <JobFeedback jobId={jobId} userId={user.id} />}
         </div>
       </div>
     </div>

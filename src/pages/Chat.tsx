@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import Composer from '../components/Composer';
 import CreditsBadge from '../components/CreditsBadge';
 import MessageList from '../components/MessageList';
 import Sidebar from '../components/Sidebar';
+import SurveyPrompt from '../components/SurveyPrompt';
 import { useAuth } from '../hooks/useAuth';
 import { useJobs } from '../hooks/useJob';
-import { useProfile } from '../hooks/useProfile';
+import { refreshProfile, useProfile } from '../hooks/useProfile';
 import { isTerminal, type Chapter, type ComposerPrefill } from '../lib/constants';
 import { fr } from '../lib/fr';
 import { supabase } from '../lib/supabase';
+import type { JobStatus } from '../lib/types';
 
 /** Carte d'exemple de l'écran d'accueil : pré-remplit le Composer. */
 type ExampleCard = {
@@ -87,6 +89,24 @@ export default function Chat() {
   }, [toast]);
 
   const activeJob = jobs.some((job) => !isTerminal(job.status));
+
+  // Enquête avec récompense : on n'ouvre la modal que sur une vraie transition
+  // d'un job vers `done` (pas au chargement de la conversation).
+  const previousStatuses = useRef<Record<string, JobStatus>>({});
+  const [finishedTick, setFinishedTick] = useState(0);
+
+  useEffect(() => {
+    const previous = previousStatuses.current;
+    const next: Record<string, JobStatus> = {};
+    let justDone = false;
+    for (const job of jobs) {
+      next[job.id] = job.status;
+      const before = previous[job.id];
+      if (before && !isTerminal(before) && job.status === 'done') justDone = true;
+    }
+    previousStatuses.current = next;
+    if (justDone) setFinishedTick((tick) => tick + 1);
+  }, [jobs]);
 
   /**
    * Envoie un prompt à la Edge Function `generate`.
@@ -254,6 +274,13 @@ export default function Chat() {
         {!notFound && (
           <div className="shrink-0 border-t border-slate-200 bg-white shadow-[0_-2px_10px_rgba(15,23,42,0.05)] lg:px-3 lg:py-3 lg:shadow-none">
             <div className="mx-auto w-full max-w-2xl">
+              {user && (
+                <SurveyPrompt
+                  userId={user.id}
+                  finishedTick={finishedTick}
+                  onReward={() => void refreshProfile()}
+                />
+              )}
               <Composer
                 role={role}
                 prefill={prefill}
