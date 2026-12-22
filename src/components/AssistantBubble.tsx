@@ -1,4 +1,4 @@
-import { CircleExclamationPoint, CircleX, RotateCcw } from 'lucide-react';
+import { CircleExclamationPoint, CircleX, BookOpen, RotateCcw } from 'lucide-react';
 import { fr } from '@/lib/fr';
 import type { Job } from '@/lib/types';
 import { CHAPTERS } from '@/lib/constants';
@@ -27,11 +27,11 @@ export default function AssistantBubble({ job, onRetry, retryDisabled }: Assista
 
   return (
     <div className="flex justify-start">
-      <div className="w-full max-w-full rounded-2xl rounded-ss-md border border-border bg-card px-4 py-3.5 shadow-soft lg:max-w-[88%]">
+      <div className="w-full min-w-0 lg:max-w-[92%]">
         {job.status === 'done' && (
           <>
             {job.chat?.trim() ? (
-              <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">
+              <p className="whitespace-pre-wrap text-base leading-relaxed text-foreground/90">
                 {job.chat}
               </p>
             ) : null}
@@ -51,13 +51,25 @@ export default function AssistantBubble({ job, onRetry, retryDisabled }: Assista
         )}
 
         {job.status === 'error' && job.error === 'cancelled' && (
-          <div className="flex items-start gap-3 rounded-xl border border-border bg-muted/60 p-3.5">
+          <div className="flex items-start gap-3 rounded-xl border border-border bg-muted p-4">
             <CircleX aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
             <p className="text-sm leading-relaxed text-muted-foreground">{fr.jobs.cancelled}</p>
           </div>
         )}
 
-        {job.status === 'error' && job.error !== 'cancelled' && (
+        {job.status === 'error' && job.error === 'no_document' && (
+          <div className="flex items-start gap-3 rounded-2xl bg-highlight p-4 text-sm leading-6">
+            <BookOpen aria-hidden="true" className="mt-1 size-5 shrink-0 text-primary" />
+            <div>
+              <p>{fr.jobs.failedNoDocument}</p>
+              <Button variant="outline" disabled={retryDisabled} className="mt-3" onClick={() => onRetry(job.prompt)}>
+                <RotateCcw />{fr.common.retry}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {job.status === 'error' && job.error !== 'cancelled' && job.error !== 'no_document' && (
           <div className="rounded-xl border border-red-200 bg-red-50 p-4">
             <div className="flex items-start gap-3">
               <CircleExclamationPoint
@@ -66,7 +78,7 @@ export default function AssistantBubble({ job, onRetry, retryDisabled }: Assista
               />
               <div className="min-w-0">
                 <p className="text-sm font-semibold leading-relaxed text-red-800">
-                  {job.error === 'no_document' ? fr.jobs.failedNoDocument : fr.jobs.failed}
+                  {fr.jobs.failed}
                 </p>
                 <Button
                   type="button"
@@ -85,12 +97,12 @@ export default function AssistantBubble({ job, onRetry, retryDisabled }: Assista
         )}
 
         {job.status !== 'done' && job.status !== 'error' && (
-          <>
+          <div className="surface p-4 sm:p-6">
             <StepTracker status={job.status} />
             <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
               {fr.jobs.estimated} {fr.jobs.canLeave}
             </p>
-          </>
+          </div>
         )}
       </div>
     </div>
