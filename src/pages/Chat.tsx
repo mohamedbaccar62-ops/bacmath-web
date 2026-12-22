@@ -205,11 +205,13 @@ export default function Chat() {
 
       <div className="relative flex min-w-0 flex-1 flex-col">
         {/* Barre supérieure discrète : menu (mobile), titre, crédits, nouvelle conversation. */}
-        <header className="sticky top-0 z-20 flex min-h-14 shrink-0 items-center gap-1.5 border-b border-border bg-background/85 px-2 pt-[env(safe-area-inset-top)] backdrop-blur-md lg:min-h-16 lg:gap-3 lg:px-6">
+        <header className="sticky top-0 z-20 flex min-h-14 shrink-0 items-center gap-1.5 border-b border-border bg-card px-2 pt-[env(safe-area-inset-top)] backdrop-blur-md lg:min-h-16 lg:gap-3 lg:px-6">
           <Button
             type="button"
             variant="ghost"
             size="icon"
+            id="menu-trigger"
+            aria-expanded={menuOpen}
             onClick={() => setMenuOpen(true)}
             aria-label={fr.nav.openMenu}
             className="shrink-0 lg:hidden"
@@ -230,7 +232,7 @@ export default function Chat() {
               onClick={startNewConversation}
               aria-label={fr.chat.newConversation}
               title={fr.chat.newConversation}
-              className="text-primary hover:bg-secondary"
+              className="text-primary hover:bg-secondary lg:hidden"
             >
               <SquarePen />
             </Button>

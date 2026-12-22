@@ -67,6 +67,9 @@ export const fr = {
     many: 'crédits',
     value: (n: number) => `${n} ${n === 1 ? 'crédit' : 'crédits'}`,
     none: 'Plus de crédits',
+    plans: 'Voir les formules',
+    upcoming: 'Les formules arrivent bientôt. Tu pourras les comparer ici. Le paiement en ligne n’est pas encore disponible.',
+    unknown: 'Crédits indisponibles',
   },
 
   chat: {

@@ -1,6 +1,9 @@
+import * as Panel from '@radix-ui/react-dialog';
+import Mark from './Mark';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useCallback, useEffect, useState } from 'react';
 import { NavLink, useNavigate, useParams } from 'react-router-dom';
-import { LogOut, MessageSquare, Plus, Sigma, Trash, User, X } from 'lucide-react';
+import { LogOut, MessageSquare, Plus, Trash, User, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { fr } from '@/lib/fr';
 import type { Conversation } from '@/lib/types';
@@ -72,37 +75,14 @@ export default function Sidebar({ open, onClose }: { open: boolean; onClose: () 
     onClose();
   };
 
-  return (
-    <>
-      {/* Fond sombre en mobile : un tap ferme le tiroir. */}
-      <div
-        onClick={onClose}
-        aria-hidden="true"
-        className={cn(
-          'fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-sm transition-opacity lg:hidden',
-          open ? 'opacity-100' : 'pointer-events-none opacity-0',
-        )}
-      />
-
-      <aside
-        aria-label={fr.nav.conversations}
-        className={cn(
-          'fixed inset-y-0 start-0 z-50 flex w-[300px] max-w-[86vw] flex-col border-e border-border bg-card pt-[env(safe-area-inset-top)] shadow-soft-lg transition-transform duration-200 ease-out lg:static lg:z-auto lg:w-72 lg:max-w-none lg:translate-x-0 lg:border-e lg:shadow-none',
-          open
-            ? 'translate-x-0'
-            : '-translate-x-full rtl:translate-x-full lg:translate-x-0',
-        )}
-      >
+  const desktop = useMediaQuery('(min-width: 1024px)');
+  const contents = (
+    <aside aria-label={fr.nav.conversations} className="flex h-full w-full flex-col border-e bg-card pt-[env(safe-area-inset-top)] lg:w-72 lg:shrink-0">
         <div className="flex items-center justify-between gap-2 px-4 pb-3 pt-4">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span
-              aria-hidden="true"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-soft"
-            >
-              <Sigma className="h-5 w-5" />
-            </span>
+            <Mark />
             <div className="min-w-0">
-              <p className="truncate text-sm font-bold tracking-tight text-foreground">
+              <p className="truncate text-lg font-bold tracking-tight text-foreground">
                 {fr.app.name}
               </p>
             </div>
@@ -122,6 +102,7 @@ export default function Sidebar({ open, onClose }: { open: boolean; onClose: () 
         <div className="px-3 pb-3">
           <Button
             type="button"
+            variant="secondary"
             onClick={newConversation}
             className="w-full justify-start gap-2 px-3"
             aria-label={fr.nav.newConversation}
@@ -178,7 +159,7 @@ export default function Sidebar({ open, onClose }: { open: boolean; onClose: () 
                     to={`/c/${conversation.id}`}
                     onClick={onClose}
                     className={cn(
-                      'tap flex items-center gap-2.5 rounded-lg py-2 ps-2.5 pe-12 text-sm transition-colors lg:pe-10',
+                      'tap flex items-center gap-2.5 rounded-lg py-2 ps-2.5 pe-12 text-sm transition-colors ',
                       active
                         ? 'bg-secondary font-semibold text-primary'
                         : 'text-foreground/80 hover:bg-muted hover:text-foreground',
@@ -204,9 +185,9 @@ export default function Sidebar({ open, onClose }: { open: boolean; onClose: () 
                     variant="ghost"
                     size="icon"
                     onClick={() => void remove(conversation)}
-                    aria-label={fr.common.delete}
+                    aria-label={`${fr.common.delete} ${conversation.title || fr.nav.untitledConversation}`}
                     title={fr.common.delete}
-                    className="absolute end-1 top-1/2 h-11 w-11 -translate-y-1/2 text-muted-foreground hover:bg-red-50 hover:text-red-600 lg:invisible lg:h-8 lg:w-8 lg:group-hover:visible lg:focus:visible"
+                    className="absolute end-1 top-1/2 h-11 w-11 -translate-y-1/2 text-muted-foreground hover:bg-red-50 hover:text-red-600 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100"
                   >
                     <Trash className="h-4 w-4" />
                   </Button>
@@ -244,7 +225,26 @@ export default function Sidebar({ open, onClose }: { open: boolean; onClose: () 
             {fr.nav.signOut}
           </button>
         </div>
-      </aside>
-    </>
+    </aside>
+  );
+
+  if (desktop) return contents;
+  return (
+    <Panel.Root open={open} onOpenChange={(next) => !next && onClose()}>
+      <Panel.Portal>
+        <Panel.Overlay className="fixed inset-0 z-40 bg-foreground/40 animate-in fade-in duration-200" />
+        <Panel.Content
+          aria-describedby={undefined}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            document.getElementById('menu-trigger')?.focus();
+          }}
+          className="fixed inset-y-0 start-0 z-50 w-80 max-w-[88vw] shadow-soft-lg nav-panel"
+        >
+          <Panel.Title className="sr-only">{fr.nav.conversations}</Panel.Title>
+          {contents}
+        </Panel.Content>
+      </Panel.Portal>
+    </Panel.Root>
   );
 }

@@ -1,7 +1,7 @@
 import { Coins } from 'lucide-react';
 import { fr } from '@/lib/fr';
 import { Skeleton } from '@/components/ui/skeleton';
-import { cn } from '@/lib/utils';
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from './ui/dialog';
 
 /** Badge de crédits : accent ambre, discret, présent dans la barre supérieure. */
 export default function CreditsBadge({
@@ -15,23 +15,27 @@ export default function CreditsBadge({
     return <Skeleton className="h-8 w-24 rounded-full" aria-hidden="true" />;
   }
 
-  const value = credits ?? 0;
-  const empty = value < 1;
+  if (credits === null) return <span title={fr.credits.unknown} aria-label={fr.credits.unknown} role="img">—</span>;
 
-  return (
-    <span
-      className={cn(
-        'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold tabular-nums',
-        empty
-          ? 'border-amber-200 bg-amber-50 text-amber-700'
-          : 'border-amber-200 bg-amber-50 text-amber-800',
-      )}
-      title={empty ? fr.credits.none : fr.credits.value(value)}
-    >
-      <Coins aria-hidden="true" className="h-3.5 w-3.5 text-amber-600" />
-      <span className="whitespace-nowrap">
-        {empty ? fr.credits.none : fr.credits.value(value)}
-      </span>
+  const badge = (
+    <span className="inline-flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-3 text-xs font-semibold tabular-nums text-amber-900">
+      <Coins aria-hidden="true" className="size-4" />
+      {credits > 0 ? fr.credits.value(credits) : fr.credits.plans}
     </span>
+  );
+
+  if (credits > 0) return badge;
+  return (
+    <Dialog>
+      <DialogTrigger className="flex items-center gap-1 rounded-xl text-xs font-semibold">
+        <span className="hidden sm:inline">{fr.credits.none}</span>
+        <span className="sm:hidden">{credits}</span>
+        {badge}
+      </DialogTrigger>
+      <DialogContent>
+        <DialogTitle className="pe-10">{fr.credits.none}</DialogTitle>
+        <DialogDescription>{fr.credits.upcoming}</DialogDescription>
+      </DialogContent>
+    </Dialog>
   );
 }
