@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { CircleCheck, CircleExclamationPoint, Sigma } from 'lucide-react';
+import { CircleCheck, CircleExclamationPoint } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/lib/supabase';
 import { fr } from '@/lib/fr';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import AuthCard from '@/components/AuthCard';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
@@ -35,6 +35,7 @@ export default function Login() {
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from ?? '/';
 
+  const [recover, setRecover] = useState(false);
   const [tab, setTab] = useState<Tab>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -103,112 +104,110 @@ export default function Login() {
   };
 
   return (
-    <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-background px-4 py-10 pb-[calc(2.5rem+env(safe-area-inset-bottom))]">
-      <div className="w-full max-w-[400px]">
-        <div className="mb-6 text-center">
-          <span
-            aria-hidden="true"
-            className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-soft"
-          >
-            <Sigma className="h-7 w-7" />
-          </span>
-          <h1 className="mt-3 text-2xl font-bold tracking-tight text-foreground">
-            {fr.app.name}
-          </h1>
-          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{fr.app.tagline}</p>
+    <AuthCard>
+      {recover ? (
+        <h2 className="text-lg font-semibold">{fr.auth.forgotPassword}</h2>
+      ) : (
+      <Tabs value={tab} onValueChange={(value) => switchTab(value as Tab)}>
+        <TabsList className="!grid w-full grid-cols-2">
+          <TabsTrigger value="signin">{fr.auth.signInTab}</TabsTrigger>
+          <TabsTrigger value="signup">{fr.auth.signUpTab}</TabsTrigger>
+        </TabsList>
+      </Tabs>
+      )}
+
+      <form noValidate onSubmit={(event) => {
+        if (!recover) return submit(event);
+        event.preventDefault();
+        void forgotPassword();
+      }} className="mt-5 space-y-4">
+        <div className="space-y-1.5">
+          <label htmlFor="login-email" className="block text-sm font-medium text-foreground">
+            {fr.auth.email}
+          </label>
+          <Input
+            id="login-email"
+            aria-invalid={error === fr.auth.invalidEmail || error === fr.auth.resetNeedsEmail}
+            aria-describedby={error ? 'auth-error' : undefined}
+            type="email"
+            autoComplete="email"
+            inputMode="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            placeholder={fr.auth.emailPlaceholder}
+            disabled={busy}
+          />
         </div>
 
-        <Card className="p-5 shadow-soft sm:p-6">
-          <Tabs value={tab} onValueChange={(value) => switchTab(value as Tab)}>
-            <TabsList className="!grid w-full grid-cols-2">
-              <TabsTrigger value="signin">{fr.auth.signInTab}</TabsTrigger>
-              <TabsTrigger value="signup">{fr.auth.signUpTab}</TabsTrigger>
-            </TabsList>
-          </Tabs>
+        {!recover && (
+        <div className="space-y-1.5">
+          <label htmlFor="login-password" className="block text-sm font-medium text-foreground">
+            {fr.auth.password}
+          </label>
+          <Input
+            id="login-password"
+            type="password"
+            autoComplete={tab === 'signin' ? 'current-password' : 'new-password'}
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            placeholder={
+              tab === 'signin'
+                ? fr.auth.passwordPlaceholderSignIn
+                : fr.auth.passwordPlaceholder
+            }
+            disabled={busy}
+          />
+        </div>
 
-          <form onSubmit={submit} className="mt-5 space-y-4">
-            <div className="space-y-1.5">
-              <label htmlFor="login-email" className="block text-sm font-medium text-foreground">
-                {fr.auth.email}
-              </label>
-              <Input
-                id="login-email"
-                type="email"
-                autoComplete="email"
-                inputMode="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder={fr.auth.emailPlaceholder}
-                disabled={busy}
-              />
-            </div>
+        )}
+        <div className="flex justify-end">
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            onClick={() => {
+              setRecover(!recover);
+              switchTab('signin');
+            }}
+            disabled={busy}
+            className="h-auto p-0 text-xs"
+          >
+            {recover ? fr.auth.signInTab : fr.auth.forgotPassword}
+          </Button>
+        </div>
 
-            <div className="space-y-1.5">
-              <label htmlFor="login-password" className="block text-sm font-medium text-foreground">
-                {fr.auth.password}
-              </label>
-              <Input
-                id="login-password"
-                type="password"
-                autoComplete={tab === 'signin' ? 'current-password' : 'new-password'}
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                placeholder={
-                  tab === 'signin'
-                    ? fr.auth.passwordPlaceholderSignIn
-                    : fr.auth.passwordPlaceholder
-                }
-                disabled={busy}
-              />
-            </div>
+        {error && (
+          <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+            <CircleExclamationPoint
+              aria-hidden="true"
+              className="mt-0.5 h-4 w-4 shrink-0 text-red-600"
+            />
+            <p id="auth-error" role="alert">{error}</p>
+          </div>
+        )}
+        {notice && (
+          <div
+            role="status"
+            className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700"
+          >
+            <CircleCheck
+              aria-hidden="true"
+              className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600"
+            />
+            <p>{notice}</p>
+          </div>
+        )}
 
-            <div className="flex justify-end">
-              <Button
-                type="button"
-                variant="link"
-                size="sm"
-                onClick={forgotPassword}
-                disabled={busy}
-                className="h-auto p-0 text-xs"
-              >
-                {fr.auth.forgotPassword}
-              </Button>
-            </div>
-
-            {error && (
-              <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-                <CircleExclamationPoint
-                  aria-hidden="true"
-                  className="mt-0.5 h-4 w-4 shrink-0 text-red-600"
-                />
-                <p role="alert">{error}</p>
-              </div>
-            )}
-            {notice && (
-              <div
-                role="status"
-                className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700"
-              >
-                <CircleCheck
-                  aria-hidden="true"
-                  className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600"
-                />
-                <p>{notice}</p>
-              </div>
-            )}
-
-            <Button type="submit" disabled={busy} className="w-full">
-              {busy
-                ? tab === 'signin'
-                  ? fr.auth.signingIn
-                  : fr.auth.signingUp
-                : tab === 'signin'
-                  ? fr.auth.signIn
-                  : fr.auth.signUp}
-            </Button>
-          </form>
-        </Card>
-      </div>
-    </div>
+        <Button type="submit" disabled={busy} className="w-full">
+          {recover ? busy ? fr.common.loading : fr.auth.sendReset : busy
+            ? tab === 'signin'
+              ? fr.auth.signingIn
+              : fr.auth.signingUp
+            : tab === 'signin'
+              ? fr.auth.signIn
+              : fr.auth.signUp}
+        </Button>
+      </form>
+    </AuthCard>
   );
 }

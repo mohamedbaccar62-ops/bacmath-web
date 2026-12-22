@@ -22,9 +22,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-4 border-b border-border py-3.5 last:border-0">
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border py-3.5 last:border-0">
       <span className="text-sm text-muted-foreground">{label}</span>
-      <span className="min-w-0 text-end text-sm font-medium text-foreground [overflow-wrap:anywhere]">
+      <span className="min-w-0 text-end text-sm font-semibold text-foreground [overflow-wrap:anywhere]">
         {children}
       </span>
     </div>
@@ -76,11 +76,11 @@ export default function Account() {
   };
 
   return (
-    <div className="min-h-[100dvh] bg-background px-4 py-8 pb-[calc(2rem+env(safe-area-inset-bottom))]">
+    <div className="min-h-[100dvh] bg-background px-4 pt-[calc(2rem+env(safe-area-inset-top))] pb-[calc(2rem+env(safe-area-inset-bottom))]">
       <main className="mx-auto w-full max-w-lg">
         <Link
           to="/"
-          className="inline-flex items-center gap-1.5 rounded-lg text-sm font-semibold text-primary transition-colors hover:text-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          className="tap inline-flex items-center gap-1.5 rounded-lg text-sm font-semibold text-primary transition-colors hover:text-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
           <ArrowLeft aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />
           {fr.account.backToChat}
@@ -90,7 +90,7 @@ export default function Account() {
           {fr.account.title}
         </h1>
 
-        <Card className="mt-4 p-5">
+        <Card className="mt-4 p-4 sm:p-6">
           {loading && !profile && (
             <div className="space-y-4">
               {[0, 1, 2, 3].map((index) => (
@@ -146,7 +146,7 @@ export default function Account() {
           )}
         </Card>
 
-        <Card className="mt-4 p-5">
+        <Card className="mt-4 p-4 sm:p-6">
           {!showPasswordForm && (
             <Button
               type="button"

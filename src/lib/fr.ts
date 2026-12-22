@@ -18,6 +18,7 @@ export const fr = {
   },
 
   auth: {
+    sendReset: 'Envoyer le lien de réinitialisation',
     signInTab: 'Connexion',
     signUpTab: 'Inscription',
     email: 'Adresse email',
