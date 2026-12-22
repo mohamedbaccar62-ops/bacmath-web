@@ -9,6 +9,7 @@ import {
   Sparkles,
   Star,
   ThumbsUp,
+  X,
 } from 'lucide-react';
 import { fr } from '@/lib/fr';
 import { supabase } from '@/lib/supabase';
@@ -87,6 +88,19 @@ const surveySchema = z.object({
 type SurveyInput = z.input<typeof surveySchema>;
 type SurveyValues = z.output<typeof surveySchema>;
 
+function moveRadio(event: React.KeyboardEvent<HTMLDivElement>) {
+  const { key, currentTarget } = event;
+  const rtl = currentTarget.matches(':dir(rtl)');
+  const next = key === 'ArrowDown' || key === (rtl ? 'ArrowLeft' : 'ArrowRight');
+  if (!next && key !== 'ArrowUp' && key !== (rtl ? 'ArrowRight' : 'ArrowLeft')) return;
+  event.preventDefault();
+  const items = Array.from(currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]'));
+  const index = items.indexOf(event.target as HTMLButtonElement);
+  const item = items[(index + (next ? 1 : -1) + items.length) % items.length];
+  item.focus();
+  item.click();
+}
+
 function Stars({
   value,
   onChange,
@@ -97,7 +111,7 @@ function Stars({
   label: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="mt-2 flex gap-1.5">
+    <div role="radiogroup" onKeyDown={moveRadio} aria-label={label} className="mt-2 flex gap-1.5">
       {[1, 2, 3, 4, 5].map((n) => {
         const active = value !== null && n <= value;
         return (
@@ -106,18 +120,19 @@ function Stars({
             type="button"
             role="radio"
             aria-checked={value === n}
+            tabIndex={(value ?? 1) === n ? 0 : -1}
             aria-label={fr.survey.starLabel(n)}
             onClick={() => onChange(n)}
             className={cn(
               'flex h-11 w-11 items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
               active
-                ? 'border-amber-300 bg-amber-50 text-amber-500'
-                : 'border-border bg-card text-muted-foreground/40 hover:border-amber-200 hover:bg-amber-50/50',
+                ? 'border-primary bg-secondary text-primary'
+                : 'border-border bg-card text-muted-foreground hover:bg-secondary',
             )}
           >
             <Star
               aria-hidden="true"
-              className={cn('h-5 w-5', active && 'fill-amber-500 text-amber-500')}
+              className={cn('h-5 w-5', active && 'fill-current')}
             />
           </button>
         );
@@ -259,7 +274,7 @@ export default function SurveyForm({ onRecorded, onClose }: SurveyFormProps) {
   );
 
   const body = final ? (
-    <div className="py-8 text-center">
+    <div role="status" className="py-8 text-center">
       <span
         aria-hidden="true"
         className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-secondary text-primary"
@@ -283,7 +298,7 @@ export default function SurveyForm({ onRecorded, onClose }: SurveyFormProps) {
 
       <div className="mt-4">
         <div className="flex items-center justify-between gap-3">
-          <span className="text-[11px] font-medium text-muted-foreground">
+          <span className="text-[11px] font-semibold text-muted-foreground">
             {fr.survey.progress}
           </span>
           <span className="text-[11px] font-semibold tabular-nums text-primary">
@@ -332,7 +347,7 @@ export default function SurveyForm({ onRecorded, onClose }: SurveyFormProps) {
 
       <fieldset className="mt-5">
         <legend className="text-sm font-semibold text-foreground">{fr.survey.qDetail}</legend>
-        <div className="mt-2 space-y-2">
+        <div role="radiogroup" aria-label={fr.survey.qDetail} onKeyDown={moveRadio} className="mt-2 space-y-2">
           {DETAILS.map((key) => {
             const selected = values.detail === key;
             return (
@@ -341,6 +356,7 @@ export default function SurveyForm({ onRecorded, onClose }: SurveyFormProps) {
                 type="button"
                 role="radio"
                 aria-checked={selected}
+                tabIndex={(values.detail ?? DETAILS[0]) === key ? 0 : -1}
                 onClick={() => setValue('detail', key, { shouldValidate: true })}
                 className={cn(
                   'tap flex w-full items-start gap-3 rounded-xl border p-3 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
@@ -429,7 +445,7 @@ export default function SurveyForm({ onRecorded, onClose }: SurveyFormProps) {
             aria-live="polite"
             className={cn(
               'min-w-0 text-[11px] leading-snug',
-              errors.improve ? 'font-medium text-amber-600' : 'text-transparent',
+              errors.improve ? 'font-semibold text-red-700' : 'text-muted-foreground',
             )}
           >
             {errors.improve?.message ?? fr.survey.improveMin}
@@ -517,9 +533,19 @@ export default function SurveyForm({ onRecorded, onClose }: SurveyFormProps) {
   }
 
   return (
-    <Drawer open onOpenChange={(next) => !next && onClose()}>
+    <Drawer autoFocus open onOpenChange={(next) => !next && onClose()}>
       <DrawerContent className="lg:hidden">
-        <DrawerHeader className="shrink-0 pb-2">
+        <DrawerHeader className="relative shrink-0 px-14 pb-2">
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            className="absolute end-2 top-1"
+            aria-label={fr.common.close}
+            onClick={onClose}
+          >
+            <X aria-hidden="true" />
+          </Button>
           <DrawerTitle>{fr.survey.title}</DrawerTitle>
           <DrawerDescription className="sr-only">{fr.survey.body}</DrawerDescription>
         </DrawerHeader>

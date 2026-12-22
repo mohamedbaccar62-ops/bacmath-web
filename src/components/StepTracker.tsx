@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
 export default function StepTracker({ status }: { status: JobStatus }) {
   const current = (JOB_STEPS as readonly JobStatus[]).indexOf(status);
   const currentIndex = current < 0 ? 0 : current;
-  const progress = Math.round(((currentIndex + 1) / JOB_STEPS.length) * 100);
+  const progress = Math.round(((currentIndex + 1) / (JOB_STEPS.length + 1)) * 100);
 
   // Même bouton « Arrêter » que dans le Composer.
   const { jobId, cancelling, cancel } = useActiveJobCancel();
@@ -27,7 +27,7 @@ export default function StepTracker({ status }: { status: JobStatus }) {
           const last = index === JOB_STEPS.length - 1;
 
           return (
-            <li key={step} className="relative flex items-start gap-3">
+            <li aria-current={active ? "step" : undefined} key={step} className="relative flex items-start gap-3">
               {/* Trait vertical de liaison, sauf sous la dernière étape. */}
               {!last && (
                 <span
@@ -41,7 +41,7 @@ export default function StepTracker({ status }: { status: JobStatus }) {
 
               <span className="relative z-10 flex h-6 w-6 shrink-0 items-center justify-center">
                 {done && (
-                  <CircleCheck aria-hidden="true" className="h-5 w-5 text-emerald-500" />
+                  <CircleCheck aria-hidden="true" className="h-5 w-5 text-emerald-700" />
                 )}
                 {active && (
                   <LoaderPinwheel
@@ -61,7 +61,7 @@ export default function StepTracker({ status }: { status: JobStatus }) {
                     ? 'font-semibold text-foreground'
                     : done
                       ? 'text-muted-foreground'
-                      : 'text-muted-foreground/70',
+                      : 'text-muted-foreground',
                 )}
               >
                 {fr.jobs.steps[step]}

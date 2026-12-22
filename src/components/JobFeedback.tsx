@@ -94,7 +94,7 @@ export default function JobFeedback({ jobId, userId }: JobFeedbackProps) {
 
   if (saved) {
     return (
-      <p className="mt-3 flex items-center gap-1.5 border-t border-border pt-3 text-xs font-medium text-emerald-700">
+      <p className="mt-3 flex items-center gap-1.5 border-t border-border pt-3 text-xs font-semibold text-emerald-700">
         <Check aria-hidden="true" className="h-3.5 w-3.5" />
         {fr.feedback.thanks}
       </p>
@@ -103,9 +103,9 @@ export default function JobFeedback({ jobId, userId }: JobFeedbackProps) {
 
   if (!open) {
     return (
-      <div className="mt-3 border-t border-border pt-3">
+      <div className="mt-4 border-t border-border pt-4">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="me-1 text-xs text-muted-foreground">{fr.feedback.question}</span>
+          <span className="w-full text-sm text-muted-foreground sm:w-auto">{fr.feedback.question}</span>
           <Button
             type="button"
             variant="outline"
@@ -145,7 +145,7 @@ export default function JobFeedback({ jobId, userId }: JobFeedbackProps) {
             setError(null);
             setOpen(true);
           }}
-          className="mt-1 h-auto gap-1 px-0 text-[11px] font-normal text-muted-foreground"
+          className="mt-1 h-auto gap-1 px-0 text-xs font-normal text-muted-foreground"
         >
           <Flag aria-hidden="true" className="h-3 w-3" />
           {fr.feedback.report}
@@ -161,7 +161,7 @@ export default function JobFeedback({ jobId, userId }: JobFeedbackProps) {
 
   return (
     <form
-      className="mt-3 border-t border-border pt-3"
+      className="mt-4 border-t border-border pt-4"
       onSubmit={(event) => {
         event.preventDefault();
         if (!sending) void save(-1, reason, comment);
@@ -189,11 +189,11 @@ export default function JobFeedback({ jobId, userId }: JobFeedbackProps) {
       </div>
 
       <div className="mt-3">
-        <label htmlFor="feedback-comment" className="sr-only">
+        <label htmlFor={`feedback-comment-${jobId}`} className="sr-only">
           {fr.feedback.comment}
         </label>
         <Textarea
-          id="feedback-comment"
+          id={`feedback-comment-${jobId}`}
           ref={commentRef}
           value={comment}
           onChange={(event) => setComment(event.target.value)}
@@ -202,7 +202,7 @@ export default function JobFeedback({ jobId, userId }: JobFeedbackProps) {
           placeholder={fr.feedback.commentPlaceholder}
           className="min-h-[68px] resize-y"
         />
-        <p className="mt-1 text-end text-[11px] tabular-nums text-muted-foreground">
+        <p className="mt-1 text-end text-xs tabular-nums text-muted-foreground">
           {fr.feedback.counter(comment.length, MAX_COMMENT)}
         </p>
       </div>

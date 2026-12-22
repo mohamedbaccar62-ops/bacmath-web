@@ -1,3 +1,4 @@
+import { fr } from "@/lib/fr"
 import * as React from "react"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { X } from "lucide-react"
@@ -32,7 +33,7 @@ const DialogContent = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
     closeLabel?: string
   }
->(({ className, children, closeLabel = "Fermer", ...props }, ref) => (
+>(({ className, children, closeLabel = fr.common.close, ...props }, ref) => (
   <DialogPortal>
     <DialogOverlay />
     <DialogPrimitive.Content

@@ -9,6 +9,8 @@ export const fr = {
   },
 
   common: {
+    offline: 'Tu es hors ligne. Vérifie ta connexion.',
+    delayed: 'Suivi en direct interrompu. On vérifie la progression toutes les 5 secondes.',
     loading: 'Chargement…',
     retry: 'Réessayer',
     cancel: 'Annuler',
@@ -18,6 +20,7 @@ export const fr = {
   },
 
   auth: {
+    sendReset: 'Envoyer le lien de réinitialisation',
     signInTab: 'Connexion',
     signUpTab: 'Inscription',
     email: 'Adresse email',
@@ -32,7 +35,7 @@ export const fr = {
     forgotPassword: 'Mot de passe oublié ?',
     forgotSent:
       'Si un compte existe pour cette adresse, un email de réinitialisation vient d’être envoyé.',
-    resetNeedsEmail: 'Saisis d’abord ton adresse email, puis clique sur « Mot de passe oublié ? ».',
+    resetNeedsEmail: 'Saisis ton adresse email pour recevoir le lien.',
     signUpSuccess:
       'Compte créé. Vérifie ta boîte email pour confirmer ton adresse, puis connecte-toi.',
     passwordTooShort: 'Le mot de passe doit contenir au moins 8 caractères.',
@@ -50,7 +53,7 @@ export const fr = {
   },
 
   nav: {
-    newConversation: '+ Nouvelle conversation',
+    newConversation: 'Nouvelle conversation',
     conversations: 'Conversations',
     noConversations: 'Aucune conversation pour le moment.',
     loadConversationsError: 'Impossible de charger les conversations.',
@@ -67,14 +70,19 @@ export const fr = {
     many: 'crédits',
     value: (n: number) => `${n} ${n === 1 ? 'crédit' : 'crédits'}`,
     none: 'Plus de crédits',
+    plans: 'Voir les formules',
+    emptyPlans: '0 crédit · Formules',
+    upcoming: 'Les formules arrivent bientôt. Tu pourras les comparer ici. Le paiement en ligne n’est pas encore disponible.',
+    unknown: 'Crédits indisponibles',
   },
 
   chat: {
     headerTitle: 'Nouvelle conversation',
-    emptyTitle: 'Que veux-tu réviser aujourd’hui ?',
+    track: 'Bac · Sciences expérimentales',
+    emptyTitle: 'Bonjour ! On révise quoi aujourd’hui ?',
     emptySubtitle:
-      'Part d’un exemple ci-dessous ou décris ton besoin : ton document PDF arrive dans la conversation.',
-    examplesTitle: 'Exemples',
+      'Choisis un exemple ou décris ton exercice pour obtenir un PDF type Bac.',
+    examplesTitle: 'Essaie un exemple',
     conversationEmpty: 'Cette conversation est vide. Décris ton besoin ci-dessous.',
     conversationNotFound: 'Cette conversation est introuvable ou ne t’appartient pas.',
     newConversation: 'Démarrer une nouvelle conversation',
@@ -125,8 +133,8 @@ export const fr = {
     /** Exemples pour un étudiant : uniquement des exercices. */
     studentExamples: [
       {
-        title: 'Exercice · Nombres complexes',
-        description: 'Forme exponentielle et racines n-ièmes, avec corrigé détaillé.',
+        title: 'Nombres complexes',
+        description: 'Forme exponentielle et racines n-ièmes.',
         prefill: {
           type: 'Exercice',
           chapters: ['Nombres complexes'],
@@ -137,19 +145,19 @@ export const fr = {
         },
       },
       {
-        title: 'Exercice · Calcul intégral',
-        description: 'Intégration par parties puis calcul d’aire.',
+        title: 'Suites numériques',
+        description: 'Monotonie et limite d’une suite.',
         prefill: {
           type: 'Exercice',
-          chapters: ['Calcul intégral'],
+          chapters: ['Suites numériques'],
           difficulty: 'Moyen',
           withSolution: true,
           points: 5,
-          freeText: 'Une intégration par parties, puis un calcul d’aire entre deux courbes.',
+          freeText: 'Étudie la monotonie et la limite d’une suite définie par récurrence.',
         },
       },
       {
-        title: 'Exercice · Probabilités',
+        title: 'Probabilités',
         description: 'Arbre pondéré et probabilités conditionnelles.',
         prefill: {
           type: 'Exercice',
@@ -172,6 +180,7 @@ export const fr = {
     points: 'Points',
     auto: 'Auto',
     options: 'Options',
+    customOptions: 'Options personnalisées',
     apply: 'Appliquer',
     placeholder: 'Précisions (facultatif) : thèmes, format, nombre de questions…',
     placeholderMobile: 'Décris ton besoin…',
@@ -195,12 +204,13 @@ export const fr = {
       reviewing: 'Vérification des calculs…',
       compiling: 'Création du PDF…',
     },
-    estimated: 'Cela prend en général 5 à 8 minutes.',
+    estimated: 'Cela prend en général 1 à 3 minutes.',
     canLeave: 'Tu peux quitter cette page, le résultat restera dans ta conversation.',
     failed: 'La génération a échoué. Ton crédit a été remboursé.',
     cancelled: 'Génération arrêtée. Ton crédit a été remboursé.',
     failedNoDocument:
       'Je ne peux générer que des exercices de maths du Bac. Ton crédit a été remboursé.',
+    points: (value: number) => String(value) + ' pts',
     pdfReady: 'Ton document est prêt',
     pdfMissing: 'Le PDF n’est pas disponible pour cette génération.',
     download: 'Télécharger le PDF',
@@ -233,6 +243,7 @@ export const fr = {
   },
 
   survey: {
+    reward: 'Un court questionnaire pour +3 crédits',
     title: 'Aide-nous à améliorer l’app',
     body: 'Réponds honnêtement à quelques questions rapides et reçois 3 crédits gratuits. On veut ton avis sincère, même négatif.',
     answer: 'Répondre',
@@ -281,7 +292,7 @@ export const fr = {
     improvePlaceholder: 'Explique en quelques phrases ce qui manque ou te gêne…',
     improveCounter: (n: number, max: number) => `${n} / ${max} caractères`,
     improveMin: 'Ajoute quelques mots de plus (20 caractères minimum).',
-    qRole: 'Tu es',
+    qRole: 'Tu es (optionnel)',
     roles: {
       student: 'Élève',
       teacher: 'Professeur',

@@ -27,8 +27,8 @@ export default function PdfCard({
   return (
     <div
       className={cn(
-        'w-full animate-in rounded-xl border border-border bg-card p-3.5 shadow-sm',
-        'fade-in-0 zoom-in-95 duration-300',
+        'w-full animate-in rounded-2xl border bg-card p-4 shadow-soft sm:p-6',
+        'fade-in-0 slide-in-from-bottom-2 duration-200',
       )}
     >
       <div className="flex items-start gap-3">
@@ -40,33 +40,33 @@ export default function PdfCard({
         </span>
 
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-foreground">{fr.jobs.pdfReady}</p>
+          <p className="text-base font-semibold text-foreground">{fr.jobs.pdfReady}</p>
 
           {(chapter || points !== undefined) && (
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               {chapter && <Badge variant="secondary">{chapter}</Badge>}
-              {points !== undefined && <Badge variant="outline">{points} pts</Badge>}
+              {points !== undefined && <Badge variant="outline">{fr.jobs.points(points)}</Badge>}
             </div>
           )}
 
-          <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-            <Button asChild size="sm" className="w-full sm:w-auto">
-              <a href={url} download target="_blank" rel="noreferrer">
-                <Download aria-hidden="true" className="h-4 w-4" />
-                {fr.jobs.download}
-              </a>
-            </Button>
-            <Button asChild variant="outline" size="sm" className="w-full sm:w-auto">
-              <a href={url} target="_blank" rel="noopener noreferrer">
-                <ExternalLink aria-hidden="true" className="h-4 w-4" />
-                {fr.jobs.open}
-              </a>
-            </Button>
-          </div>
-
-          {user && <JobFeedback jobId={jobId} userId={user.id} />}
         </div>
       </div>
+      <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+        <Button asChild size="sm" className="w-full sm:w-auto">
+          <a href={url} download target="_blank" rel="noreferrer">
+            <Download aria-hidden="true" className="h-4 w-4" />
+            {fr.jobs.download}
+          </a>
+        </Button>
+        <Button asChild variant="outline" size="sm" className="w-full sm:w-auto">
+          <a href={url} target="_blank" rel="noopener noreferrer">
+            <ExternalLink aria-hidden="true" className="h-4 w-4" />
+            {fr.jobs.open}
+          </a>
+        </Button>
+      </div>
+
+      {user && <JobFeedback jobId={jobId} userId={user.id} />}
     </div>
   );
 }

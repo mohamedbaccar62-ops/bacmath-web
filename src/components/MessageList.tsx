@@ -95,6 +95,14 @@ export default function MessageList({
 
   return (
     <div className="space-y-6">
+      <p role="status" className="sr-only" aria-atomic="true">
+        {last.status === 'done'
+          ? last.pdf_url ? fr.jobs.pdfReady : fr.jobs.pdfMissing
+          : last.status === 'error'
+            ? last.error === 'cancelled' ? fr.jobs.cancelled
+              : last.error === 'no_document' ? fr.jobs.failedNoDocument : fr.jobs.failed
+            : fr.jobs.steps[last.status]}
+      </p>
       {jobs.map((job) => (
         <div key={job.id} className="space-y-2">
           <UserBubble prompt={job.prompt} />

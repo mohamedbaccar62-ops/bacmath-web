@@ -15,6 +15,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import ConnectionNotice from '@/components/ConnectionNotice';
 import Composer from '@/components/Composer';
 import CreditsBadge from '@/components/CreditsBadge';
 import MessageList from '@/components/MessageList';
@@ -205,11 +206,13 @@ export default function Chat() {
 
       <div className="relative flex min-w-0 flex-1 flex-col">
         {/* Barre supérieure discrète : menu (mobile), titre, crédits, nouvelle conversation. */}
-        <header className="sticky top-0 z-20 flex min-h-14 shrink-0 items-center gap-1.5 border-b border-border bg-background/85 px-2 pt-[env(safe-area-inset-top)] backdrop-blur-md lg:min-h-16 lg:gap-3 lg:px-6">
+        <header className="sticky top-0 z-20 flex min-h-14 shrink-0 items-center gap-1.5 border-b border-border bg-card px-2 pt-[env(safe-area-inset-top)] backdrop-blur-md lg:min-h-16 lg:gap-3 lg:px-6">
           <Button
             type="button"
             variant="ghost"
             size="icon"
+            id="menu-trigger"
+            aria-expanded={menuOpen}
             onClick={() => setMenuOpen(true)}
             aria-label={fr.nav.openMenu}
             className="shrink-0 lg:hidden"
@@ -218,7 +221,7 @@ export default function Chat() {
           </Button>
 
           <h1 className="min-w-0 flex-1 truncate text-center text-sm font-semibold tracking-tight text-foreground lg:text-start lg:text-base">
-            {headerTitle}
+            {!conversationId ? <><span className="sm:hidden">{fr.app.name}</span><span className="hidden sm:inline">{headerTitle}</span></> : headerTitle}
           </h1>
 
           <div className="flex shrink-0 items-center gap-1.5">
@@ -230,39 +233,36 @@ export default function Chat() {
               onClick={startNewConversation}
               aria-label={fr.chat.newConversation}
               title={fr.chat.newConversation}
-              className="text-primary hover:bg-secondary"
+              className="text-primary hover:bg-secondary lg:hidden"
             >
               <SquarePen />
             </Button>
           </div>
         </header>
 
+        <ConnectionNotice active={activeJob} />
         <main
           data-chat-scroll
           className="scrollbar-quiet min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-8 pt-5 sm:px-6"
         >
-          <div className="mx-auto w-full max-w-2xl">
+          <div className="mx-auto w-full max-w-3xl">
             {!conversationId && (
               <>
-                {/* En-tête d'accueil : seul endroit avec un dégradé, très léger. */}
-                <section className="rounded-2xl border border-white/70 bg-gradient-to-b from-indigo-50/90 via-white to-white p-6 shadow-soft sm:p-8">
-                  <span
-                    aria-hidden="true"
-                    className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary"
-                  >
-                    <Sigma className="h-5 w-5" />
-                  </span>
-                  <h2 className="mt-4 text-2xl font-bold leading-tight tracking-tight text-foreground sm:text-3xl">
+                <section className="pt-2 sm:pt-[clamp(1rem,6dvh,5rem)]">
+                  <p className="mb-3 flex items-center gap-2 text-sm font-semibold text-primary">
+                    <Sigma aria-hidden="true" className="size-5" />
+                    {fr.chat.track}
+                  </p>
+                  <h2 className="text-[1.75rem] font-bold leading-tight tracking-tight sm:text-4xl">
                     {fr.chat.emptyTitle}
                   </h2>
-                  <p className="mt-2 max-w-prose text-sm leading-relaxed text-muted-foreground">
+                  <p className="mt-3 text-base leading-6 text-muted-foreground">
                     {fr.chat.emptySubtitle}
                   </p>
                 </section>
 
-                <h3 className="eyebrow mt-6">{fr.chat.examplesTitle}</h3>
-
-                <ul className="mt-3 grid gap-3 lg:grid-cols-3">
+                <h3 className="mt-5 text-sm font-semibold sm:mt-8">{fr.chat.examplesTitle}</h3>
+                <ul className="mt-3 grid gap-2 sm:grid-cols-3 sm:gap-3">
                   {examples.map((example) => {
                     const Icon = iconForExample(example.title);
                     return (
@@ -270,24 +270,18 @@ export default function Chat() {
                         <button
                           type="button"
                           onClick={() => applyExample(example)}
-                          className="tap group flex h-full w-full flex-col rounded-2xl border border-border bg-card p-4 text-start shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-soft-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                          className="group flex h-full w-full items-center gap-3 rounded-2xl border bg-card p-3 text-start transition-colors duration-200 hover:border-primary/50 hover:bg-highlight sm:flex-col sm:items-start sm:p-4"
                         >
-                          <span
-                            aria-hidden="true"
-                            className="flex h-11 w-11 items-center justify-center rounded-xl bg-secondary text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground"
-                          >
-                            <Icon className="h-5 w-5" />
+                          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-highlight text-primary">
+                            <Icon aria-hidden="true" className="size-5" />
                           </span>
-                          <span className="mt-3 block text-sm font-semibold leading-snug text-foreground">
-                            {example.title}
+                          <span className="flex-1">
+                            <span className="block text-sm font-semibold">{example.title}</span>
+                            <span className="mt-1 block text-xs leading-5 text-muted-foreground">
+                              {example.description}
+                            </span>
                           </span>
-                          <span className="mt-1.5 block flex-1 text-xs leading-relaxed text-muted-foreground">
-                            {example.description}
-                          </span>
-                          <ArrowRight
-                            aria-hidden="true"
-                            className="mt-3 h-4 w-4 text-primary transition-transform group-hover:translate-x-0.5"
-                          />
+                          <ArrowRight aria-hidden="true" className="size-4 shrink-0 text-primary rtl:rotate-180 sm:hidden" />
                         </button>
                       </li>
                     );
@@ -332,8 +326,8 @@ export default function Chat() {
         </main>
 
         {!notFound && (
-          <div className="shrink-0 border-t border-border bg-background px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2 lg:px-6 lg:py-4">
-            <div className="mx-auto w-full max-w-2xl">
+          <div className="max-h-[65dvh] shrink-0 overflow-y-auto px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2 lg:px-6 lg:py-4">
+            <div className="mx-auto w-full max-w-3xl">
               {user && (
                 <SurveyPrompt
                   userId={user.id}

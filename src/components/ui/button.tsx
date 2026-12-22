@@ -10,7 +10,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground shadow-soft hover:bg-primary/90",
+          "bg-primary text-primary-foreground shadow-soft hover:brightness-95",
         destructive:
           "border border-red-200 bg-red-50 text-red-700 shadow-none hover:bg-red-100",
         stop:
@@ -24,7 +24,7 @@ const buttonVariants = cva(
       },
       size: {
         default: "h-11 px-4 py-2",
-        sm: "h-9 px-3 text-xs",
+        sm: "h-11 px-3 text-sm",
         lg: "h-12 px-8",
         icon: "h-11 w-11",
       },
