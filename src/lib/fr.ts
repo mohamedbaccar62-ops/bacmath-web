@@ -9,6 +9,8 @@ export const fr = {
   },
 
   common: {
+    offline: 'Tu es hors ligne. Vérifie ta connexion.',
+    delayed: 'Suivi en direct interrompu. On vérifie la progression toutes les 5 secondes.',
     loading: 'Chargement…',
     retry: 'Réessayer',
     cancel: 'Annuler',
@@ -75,10 +77,11 @@ export const fr = {
 
   chat: {
     headerTitle: 'Nouvelle conversation',
-    emptyTitle: 'Que veux-tu réviser aujourd’hui ?',
+    track: 'Bac · Sciences expérimentales',
+    emptyTitle: 'Bonjour ! On révise quoi aujourd’hui ?',
     emptySubtitle:
-      'Part d’un exemple ci-dessous ou décris ton besoin : ton document PDF arrive dans la conversation.',
-    examplesTitle: 'Exemples',
+      'Choisis un exemple ou décris ton exercice pour obtenir un PDF type Bac.',
+    examplesTitle: 'Essaie un exemple',
     conversationEmpty: 'Cette conversation est vide. Décris ton besoin ci-dessous.',
     conversationNotFound: 'Cette conversation est introuvable ou ne t’appartient pas.',
     newConversation: 'Démarrer une nouvelle conversation',
@@ -129,7 +132,7 @@ export const fr = {
     /** Exemples pour un étudiant : uniquement des exercices. */
     studentExamples: [
       {
-        title: 'Exercice · Nombres complexes',
+        title: 'Nombres complexes',
         description: 'Forme exponentielle et racines n-ièmes, avec corrigé détaillé.',
         prefill: {
           type: 'Exercice',
@@ -141,19 +144,19 @@ export const fr = {
         },
       },
       {
-        title: 'Exercice · Calcul intégral',
-        description: 'Intégration par parties puis calcul d’aire.',
+        title: 'Suites numériques',
+        description: 'Monotonie et limite d’une suite.',
         prefill: {
           type: 'Exercice',
-          chapters: ['Calcul intégral'],
+          chapters: ['Suites numériques'],
           difficulty: 'Moyen',
           withSolution: true,
           points: 5,
-          freeText: 'Une intégration par parties, puis un calcul d’aire entre deux courbes.',
+          freeText: 'Étudie la monotonie et la limite d’une suite définie par récurrence.',
         },
       },
       {
-        title: 'Exercice · Probabilités',
+        title: 'Probabilités',
         description: 'Arbre pondéré et probabilités conditionnelles.',
         prefill: {
           type: 'Exercice',

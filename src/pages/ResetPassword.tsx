@@ -85,7 +85,7 @@ export default function ResetPassword() {
           <div className="space-y-1.5">
             <label
               htmlFor="reset-new-password"
-              className="block text-sm font-medium text-foreground"
+              className="block text-sm font-semibold text-foreground"
             >
               {fr.account.newPassword}
             </label>
@@ -103,7 +103,7 @@ export default function ResetPassword() {
           <div className="space-y-1.5">
             <label
               htmlFor="reset-confirm-password"
-              className="block text-sm font-medium text-foreground"
+              className="block text-sm font-semibold text-foreground"
             >
               {fr.account.confirmPassword}
             </label>

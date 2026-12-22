@@ -297,7 +297,7 @@ export default function SurveyForm({ onRecorded, onClose }: SurveyFormProps) {
 
       <div className="mt-4">
         <div className="flex items-center justify-between gap-3">
-          <span className="text-[11px] font-medium text-muted-foreground">
+          <span className="text-[11px] font-semibold text-muted-foreground">
             {fr.survey.progress}
           </span>
           <span className="text-[11px] font-semibold tabular-nums text-primary">
@@ -444,7 +444,7 @@ export default function SurveyForm({ onRecorded, onClose }: SurveyFormProps) {
             aria-live="polite"
             className={cn(
               'min-w-0 text-[11px] leading-snug',
-              errors.improve ? 'font-medium text-amber-600' : 'text-transparent',
+              errors.improve ? 'font-semibold text-amber-600' : 'text-transparent',
             )}
           >
             {errors.improve?.message ?? fr.survey.improveMin}

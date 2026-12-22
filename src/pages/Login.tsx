@@ -122,7 +122,7 @@ export default function Login() {
         void forgotPassword();
       }} className="mt-5 space-y-4">
         <div className="space-y-1.5">
-          <label htmlFor="login-email" className="block text-sm font-medium text-foreground">
+          <label htmlFor="login-email" className="block text-sm font-semibold text-foreground">
             {fr.auth.email}
           </label>
           <Input
@@ -141,7 +141,7 @@ export default function Login() {
 
         {!recover && (
         <div className="space-y-1.5">
-          <label htmlFor="login-password" className="block text-sm font-medium text-foreground">
+          <label htmlFor="login-password" className="block text-sm font-semibold text-foreground">
             {fr.auth.password}
           </label>
           <Input

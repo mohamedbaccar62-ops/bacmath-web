@@ -94,7 +94,7 @@ export default function JobFeedback({ jobId, userId }: JobFeedbackProps) {
 
   if (saved) {
     return (
-      <p className="mt-3 flex items-center gap-1.5 border-t border-border pt-3 text-xs font-medium text-emerald-700">
+      <p className="mt-3 flex items-center gap-1.5 border-t border-border pt-3 text-xs font-semibold text-emerald-700">
         <Check aria-hidden="true" className="h-3.5 w-3.5" />
         {fr.feedback.thanks}
       </p>

@@ -27,7 +27,7 @@
     --warning-foreground: 222 47% 11%;
     --highlight: 226 100% 97%; /* #EEF2FF */
     --border: 214 32% 91%; /* #E2E8F0 */
-    --input: 214 32% 91%;
+    --input: 215 16% 54%;
     --ring: 243 75% 59%;
     --radius: 0.75rem; /* 12px inputs/buttons, cards use rounded-2xl (16px) */
     --chart-1: 243 75% 59%;
@@ -85,7 +85,7 @@
   }
 
   .eyebrow {
-    @apply text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground;
+    @apply text-xs font-semibold text-muted-foreground;
   }
 }
 

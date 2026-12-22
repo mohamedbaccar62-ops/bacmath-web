@@ -115,7 +115,7 @@ export default function Sidebar({ open, onClose }: { open: boolean; onClose: () 
         <div className="flex items-center justify-between px-4 pb-1.5">
           <span className="eyebrow">{fr.nav.conversations}</span>
           {conversations.length > 0 && (
-            <span className="text-[11px] font-medium tabular-nums text-muted-foreground">
+            <span className="text-[11px] font-semibold tabular-nums text-muted-foreground">
               {conversations.length}
             </span>
           )}

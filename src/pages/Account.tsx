@@ -110,7 +110,7 @@ export default function Account() {
                 className="mt-0.5 h-5 w-5 shrink-0 text-red-600"
               />
               <div>
-                <p className="text-sm font-medium text-red-800">{fr.account.loadError}</p>
+                <p className="text-sm font-semibold text-red-800">{fr.account.loadError}</p>
                 <Button
                   type="button"
                   variant="outline"
@@ -168,7 +168,7 @@ export default function Account() {
               <div className="space-y-1.5">
                 <label
                   htmlFor="account-new-password"
-                  className="block text-sm font-medium text-foreground"
+                  className="block text-sm font-semibold text-foreground"
                 >
                   {fr.account.newPassword}
                 </label>
@@ -186,7 +186,7 @@ export default function Account() {
               <div className="space-y-1.5">
                 <label
                   htmlFor="account-confirm-password"
-                  className="block text-sm font-medium text-foreground"
+                  className="block text-sm font-semibold text-foreground"
                 >
                   {fr.account.confirmPassword}
                 </label>

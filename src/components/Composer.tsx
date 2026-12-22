@@ -245,7 +245,7 @@ export default function Composer({ role, prefill, busy, sending, onSend }: Compo
   const chapterField = (idPrefix: string) =>
     isExam ? (
       <div>
-        <span className="mb-1.5 block text-xs font-medium text-muted-foreground">
+        <span className="mb-1.5 block text-xs font-semibold text-muted-foreground">
           {fr.composer.chapters}
         </span>
         <div className="flex flex-wrap gap-1.5">
@@ -282,7 +282,7 @@ export default function Composer({ role, prefill, busy, sending, onSend }: Compo
       <div className="space-y-1.5">
         <label
           htmlFor={`${idPrefix}-chapter`}
-          className="block text-xs font-medium text-muted-foreground"
+          className="block text-xs font-semibold text-muted-foreground"
         >
           {fr.composer.chapter}
         </label>
@@ -311,7 +311,7 @@ export default function Composer({ role, prefill, busy, sending, onSend }: Compo
     <div className="space-y-1.5">
       <label
         htmlFor={`${idPrefix}-difficulty`}
-        className="block text-xs font-medium text-muted-foreground"
+        className="block text-xs font-semibold text-muted-foreground"
       >
         {fr.composer.difficulty}
       </label>
@@ -338,7 +338,7 @@ export default function Composer({ role, prefill, busy, sending, onSend }: Compo
     <div className="space-y-1.5">
       <label
         htmlFor={`${idPrefix}-points`}
-        className="block text-xs font-medium text-muted-foreground"
+        className="block text-xs font-semibold text-muted-foreground"
       >
         {fr.composer.points}
       </label>
@@ -365,7 +365,7 @@ export default function Composer({ role, prefill, busy, sending, onSend }: Compo
     <div className="flex min-h-11 items-center justify-between gap-3 rounded-lg border border-border bg-muted/40 px-3">
       <label
         htmlFor={`${idPrefix}-solution`}
-        className="cursor-pointer text-sm font-medium text-foreground"
+        className="cursor-pointer text-sm font-semibold text-foreground"
       >
         {fr.composer.withSolution}
       </label>
