@@ -238,6 +238,7 @@ export const fr = {
   },
 
   survey: {
+    reward: 'Un court questionnaire pour +3 crédits',
     title: 'Aide-nous à améliorer l’app',
     body: 'Réponds honnêtement à quelques questions rapides et reçois 3 crédits gratuits. On veut ton avis sincère, même négatif.',
     answer: 'Répondre',
@@ -286,7 +287,7 @@ export const fr = {
     improvePlaceholder: 'Explique en quelques phrases ce qui manque ou te gêne…',
     improveCounter: (n: number, max: number) => `${n} / ${max} caractères`,
     improveMin: 'Ajoute quelques mots de plus (20 caractères minimum).',
-    qRole: 'Tu es',
+    qRole: 'Tu es (optionnel)',
     roles: {
       student: 'Élève',
       teacher: 'Professeur',
