@@ -35,7 +35,7 @@ export const fr = {
     forgotPassword: 'Mot de passe oublié ?',
     forgotSent:
       'Si un compte existe pour cette adresse, un email de réinitialisation vient d’être envoyé.',
-    resetNeedsEmail: 'Saisis d’abord ton adresse email, puis clique sur « Mot de passe oublié ? ».',
+    resetNeedsEmail: 'Saisis ton adresse email pour recevoir le lien.',
     signUpSuccess:
       'Compte créé. Vérifie ta boîte email pour confirmer ton adresse, puis connecte-toi.',
     passwordTooShort: 'Le mot de passe doit contenir au moins 8 caractères.',
@@ -53,7 +53,7 @@ export const fr = {
   },
 
   nav: {
-    newConversation: '+ Nouvelle conversation',
+    newConversation: 'Nouvelle conversation',
     conversations: 'Conversations',
     noConversations: 'Aucune conversation pour le moment.',
     loadConversationsError: 'Impossible de charger les conversations.',
@@ -71,6 +71,7 @@ export const fr = {
     value: (n: number) => `${n} ${n === 1 ? 'crédit' : 'crédits'}`,
     none: 'Plus de crédits',
     plans: 'Voir les formules',
+    emptyPlans: '0 crédit · Formules',
     upcoming: 'Les formules arrivent bientôt. Tu pourras les comparer ici. Le paiement en ligne n’est pas encore disponible.',
     unknown: 'Crédits indisponibles',
   },
@@ -133,7 +134,7 @@ export const fr = {
     studentExamples: [
       {
         title: 'Nombres complexes',
-        description: 'Forme exponentielle et racines n-ièmes, avec corrigé détaillé.',
+        description: 'Forme exponentielle et racines n-ièmes.',
         prefill: {
           type: 'Exercice',
           chapters: ['Nombres complexes'],

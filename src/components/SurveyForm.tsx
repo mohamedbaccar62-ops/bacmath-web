@@ -9,6 +9,7 @@ import {
   Sparkles,
   Star,
   ThumbsUp,
+  X,
 } from 'lucide-react';
 import { fr } from '@/lib/fr';
 import { supabase } from '@/lib/supabase';
@@ -444,7 +445,7 @@ export default function SurveyForm({ onRecorded, onClose }: SurveyFormProps) {
             aria-live="polite"
             className={cn(
               'min-w-0 text-[11px] leading-snug',
-              errors.improve ? 'font-semibold text-amber-600' : 'text-transparent',
+              errors.improve ? 'font-semibold text-red-700' : 'text-muted-foreground',
             )}
           >
             {errors.improve?.message ?? fr.survey.improveMin}
@@ -532,9 +533,19 @@ export default function SurveyForm({ onRecorded, onClose }: SurveyFormProps) {
   }
 
   return (
-    <Drawer open onOpenChange={(next) => !next && onClose()}>
+    <Drawer autoFocus open onOpenChange={(next) => !next && onClose()}>
       <DrawerContent className="lg:hidden">
-        <DrawerHeader className="shrink-0 pb-2">
+        <DrawerHeader className="relative shrink-0 px-14 pb-2">
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            className="absolute end-2 top-1"
+            aria-label={fr.common.close}
+            onClick={onClose}
+          >
+            <X aria-hidden="true" />
+          </Button>
           <DrawerTitle>{fr.survey.title}</DrawerTitle>
           <DrawerDescription className="sr-only">{fr.survey.body}</DrawerDescription>
         </DrawerHeader>

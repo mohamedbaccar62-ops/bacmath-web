@@ -7,7 +7,7 @@ import { fr } from '@/lib/fr';
 import { Button } from '@/components/ui/button';
 import AuthCard from '@/components/AuthCard';
 import { Input } from '@/components/ui/input';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 type Tab = 'signin' | 'signup';
 
@@ -103,43 +103,31 @@ export default function Login() {
     else setNotice(fr.auth.forgotSent);
   };
 
-  return (
-    <AuthCard>
-      {recover ? (
-        <h2 className="text-lg font-semibold">{fr.auth.forgotPassword}</h2>
-      ) : (
-      <Tabs value={tab} onValueChange={(value) => switchTab(value as Tab)}>
-        <TabsList className="!grid w-full grid-cols-2">
-          <TabsTrigger value="signin">{fr.auth.signInTab}</TabsTrigger>
-          <TabsTrigger value="signup">{fr.auth.signUpTab}</TabsTrigger>
-        </TabsList>
-      </Tabs>
-      )}
+  const form = (
+    <form noValidate onSubmit={(event) => {
+      if (!recover) return submit(event);
+      event.preventDefault();
+      void forgotPassword();
+    }} className="mt-5 space-y-4">
+      <div className="space-y-1.5">
+        <label htmlFor="login-email" className="block text-sm font-semibold text-foreground">
+          {fr.auth.email}
+        </label>
+        <Input
+          id="login-email"
+          aria-invalid={error === fr.auth.invalidEmail || error === fr.auth.resetNeedsEmail}
+          aria-describedby={error ? 'auth-error' : undefined}
+          type="email"
+          autoComplete="email"
+          inputMode="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          placeholder={fr.auth.emailPlaceholder}
+          disabled={busy}
+        />
+      </div>
 
-      <form noValidate onSubmit={(event) => {
-        if (!recover) return submit(event);
-        event.preventDefault();
-        void forgotPassword();
-      }} className="mt-5 space-y-4">
-        <div className="space-y-1.5">
-          <label htmlFor="login-email" className="block text-sm font-semibold text-foreground">
-            {fr.auth.email}
-          </label>
-          <Input
-            id="login-email"
-            aria-invalid={error === fr.auth.invalidEmail || error === fr.auth.resetNeedsEmail}
-            aria-describedby={error ? 'auth-error' : undefined}
-            type="email"
-            autoComplete="email"
-            inputMode="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            placeholder={fr.auth.emailPlaceholder}
-            disabled={busy}
-          />
-        </div>
-
-        {!recover && (
+      {!recover && (
         <div className="space-y-1.5">
           <label htmlFor="login-password" className="block text-sm font-semibold text-foreground">
             {fr.auth.password}
@@ -158,56 +146,74 @@ export default function Login() {
             disabled={busy}
           />
         </div>
-
-        )}
-        <div className="flex justify-end">
-          <Button
-            type="button"
-            variant="link"
-            size="sm"
-            onClick={() => {
-              setRecover(!recover);
-              switchTab('signin');
-            }}
-            disabled={busy}
-            className="h-auto p-0 text-xs"
-          >
-            {recover ? fr.auth.signInTab : fr.auth.forgotPassword}
-          </Button>
-        </div>
-
-        {error && (
-          <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-            <CircleExclamationPoint
-              aria-hidden="true"
-              className="mt-0.5 h-4 w-4 shrink-0 text-red-600"
-            />
-            <p id="auth-error" role="alert">{error}</p>
-          </div>
-        )}
-        {notice && (
-          <div
-            role="status"
-            className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700"
-          >
-            <CircleCheck
-              aria-hidden="true"
-              className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600"
-            />
-            <p>{notice}</p>
-          </div>
-        )}
-
-        <Button type="submit" disabled={busy} className="w-full">
-          {recover ? busy ? fr.common.loading : fr.auth.sendReset : busy
-            ? tab === 'signin'
-              ? fr.auth.signingIn
-              : fr.auth.signingUp
-            : tab === 'signin'
-              ? fr.auth.signIn
-              : fr.auth.signUp}
+      )}
+      <div className="flex justify-end">
+        <Button
+          type="button"
+          variant="link"
+          size="sm"
+          onClick={() => {
+            setRecover(!recover);
+            switchTab('signin');
+          }}
+          disabled={busy}
+          className="h-auto p-0 text-xs"
+        >
+          {recover ? fr.auth.signInTab : fr.auth.forgotPassword}
         </Button>
-      </form>
+      </div>
+
+      {error && (
+        <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          <CircleExclamationPoint
+            aria-hidden="true"
+            className="mt-0.5 h-4 w-4 shrink-0 text-red-600"
+          />
+          <p id="auth-error" role="alert">{error}</p>
+        </div>
+      )}
+      {notice && (
+        <div
+          role="status"
+          className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700"
+        >
+          <CircleCheck
+            aria-hidden="true"
+            className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600"
+          />
+          <p>{notice}</p>
+        </div>
+      )}
+
+      <Button type="submit" disabled={busy} className="w-full">
+        {recover ? busy ? fr.common.loading : fr.auth.sendReset : busy
+          ? tab === 'signin'
+            ? fr.auth.signingIn
+            : fr.auth.signingUp
+          : tab === 'signin'
+            ? fr.auth.signIn
+            : fr.auth.signUp}
+      </Button>
+    </form>
+  );
+
+  return (
+    <AuthCard>
+      {recover ? (
+        <>
+          <h2 className="text-lg font-semibold">{fr.auth.forgotPassword}</h2>
+          {form}
+        </>
+      ) : (
+        <Tabs value={tab} onValueChange={(value) => switchTab(value as Tab)}>
+          <TabsList aria-label={fr.app.name} className="!grid w-full grid-cols-2">
+            <TabsTrigger value="signin">{fr.auth.signInTab}</TabsTrigger>
+            <TabsTrigger value="signup">{fr.auth.signUpTab}</TabsTrigger>
+          </TabsList>
+          <TabsContent value="signin">{tab === 'signin' && form}</TabsContent>
+          <TabsContent value="signup">{tab === 'signup' && form}</TabsContent>
+        </Tabs>
+      )}
     </AuthCard>
   );
 }

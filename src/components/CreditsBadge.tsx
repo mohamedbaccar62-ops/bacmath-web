@@ -20,16 +20,14 @@ export default function CreditsBadge({
   const badge = (
     <span className="inline-flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-3 text-xs font-semibold tabular-nums text-amber-900">
       <Coins aria-hidden="true" className="size-4" />
-      {credits > 0 ? fr.credits.value(credits) : fr.credits.plans}
+      {credits > 0 ? fr.credits.value(credits) : fr.credits.emptyPlans}
     </span>
   );
 
   if (credits > 0) return badge;
   return (
     <Dialog>
-      <DialogTrigger className="flex items-center gap-1 rounded-xl text-xs font-semibold">
-        <span className="hidden sm:inline">{fr.credits.none}</span>
-        <span className="sm:hidden">{credits}</span>
+      <DialogTrigger aria-label={fr.credits.plans} className="flex items-center gap-1 rounded-xl text-xs font-semibold">
         {badge}
       </DialogTrigger>
       <DialogContent>

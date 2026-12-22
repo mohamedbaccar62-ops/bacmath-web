@@ -121,3 +121,10 @@
 .nav-panel[data-state="closed"] { animation: hide-panel 150ms ease-in; }
 @keyframes slide-panel { from { transform: translateX(var(--offset)); } }
 @keyframes hide-panel { to { transform: translateX(var(--offset)); } }
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-vaul-drawer], [data-vaul-overlay], [data-sonner-toast] {
+    animation-duration: 200ms !important;
+    transition-duration: 200ms !important;
+  }
+}

@@ -123,6 +123,7 @@ export default function Composer({ role, prefill, busy, sending, onSend }: Compo
 
   /* --- Zone de saisie : 1 à 4 lignes, puis défilement. --- */
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const optionsRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
@@ -371,6 +372,7 @@ export default function Composer({ role, prefill, busy, sending, onSend }: Compo
       </label>
       <Switch
         id={`${idPrefix}-solution`}
+        aria-label={fr.composer.withSolution}
         checked={withSolution}
         onCheckedChange={setWithSolution}
       />
@@ -409,6 +411,7 @@ export default function Composer({ role, prefill, busy, sending, onSend }: Compo
           <Button
             type="button"
             variant="outline"
+            ref={optionsRef}
             onClick={() => setSheetOpen(true)}
             aria-haspopup="dialog"
             aria-expanded={sheetOpen}
@@ -435,8 +438,15 @@ export default function Composer({ role, prefill, busy, sending, onSend }: Compo
       </form>
 
       {/* ---------- Feuille d'options (mobile) ---------- */}
-      <Drawer open={sheetOpen} onOpenChange={setSheetOpen}>
-        <DrawerContent aria-describedby={undefined} className="lg:hidden">
+      <Drawer autoFocus open={sheetOpen} onOpenChange={setSheetOpen}>
+        <DrawerContent
+          aria-describedby={undefined}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            optionsRef.current?.focus();
+          }}
+          className="lg:hidden"
+        >
           <DrawerHeader className="shrink-0 pb-2 pt-1">
             <DrawerTitle className="text-base">{fr.composer.options}</DrawerTitle>
           </DrawerHeader>

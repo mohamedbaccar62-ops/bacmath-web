@@ -105,7 +105,7 @@ export default function JobFeedback({ jobId, userId }: JobFeedbackProps) {
     return (
       <div className="mt-4 border-t border-border pt-4">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="me-1 text-xs text-muted-foreground">{fr.feedback.question}</span>
+          <span className="w-full text-sm text-muted-foreground sm:w-auto">{fr.feedback.question}</span>
           <Button
             type="button"
             variant="outline"

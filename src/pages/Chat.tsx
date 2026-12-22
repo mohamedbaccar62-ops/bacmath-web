@@ -221,7 +221,7 @@ export default function Chat() {
           </Button>
 
           <h1 className="min-w-0 flex-1 truncate text-center text-sm font-semibold tracking-tight text-foreground lg:text-start lg:text-base">
-            {headerTitle}
+            {!conversationId ? <><span className="sm:hidden">{fr.app.name}</span><span className="hidden sm:inline">{headerTitle}</span></> : headerTitle}
           </h1>
 
           <div className="flex shrink-0 items-center gap-1.5">
@@ -248,7 +248,7 @@ export default function Chat() {
           <div className="mx-auto w-full max-w-3xl">
             {!conversationId && (
               <>
-                <section className="pt-[clamp(1rem,6dvh,5rem)]">
+                <section className="pt-2 sm:pt-[clamp(1rem,6dvh,5rem)]">
                   <p className="mb-3 flex items-center gap-2 text-sm font-semibold text-primary">
                     <Sigma aria-hidden="true" className="size-5" />
                     {fr.chat.track}
@@ -261,7 +261,7 @@ export default function Chat() {
                   </p>
                 </section>
 
-                <h3 className="mt-8 text-sm font-semibold">{fr.chat.examplesTitle}</h3>
+                <h3 className="mt-5 text-sm font-semibold sm:mt-8">{fr.chat.examplesTitle}</h3>
                 <ul className="mt-3 grid gap-2 sm:grid-cols-3 sm:gap-3">
                   {examples.map((example) => {
                     const Icon = iconForExample(example.title);
