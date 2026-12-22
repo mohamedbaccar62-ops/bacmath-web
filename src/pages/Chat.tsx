@@ -334,7 +334,7 @@ export default function Chat() {
         </main>
 
         {!notFound && (
-          <div className="shrink-0 border-t border-border bg-background px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2 lg:px-6 lg:py-4">
+          <div className="max-h-[65dvh] shrink-0 overflow-y-auto px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2 lg:px-6 lg:py-4">
             <div className="mx-auto w-full max-w-2xl">
               {user && (
                 <SurveyPrompt

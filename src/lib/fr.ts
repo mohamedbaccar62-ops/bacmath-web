@@ -175,6 +175,7 @@ export const fr = {
     points: 'Points',
     auto: 'Auto',
     options: 'Options',
+    customOptions: 'Options personnalisées',
     apply: 'Appliquer',
     placeholder: 'Précisions (facultatif) : thèmes, format, nombre de questions…',
     placeholderMobile: 'Décris ton besoin…',

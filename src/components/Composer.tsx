@@ -17,7 +17,7 @@ import { buildPrompt } from '@/lib/promptBuilder';
 import type { Role } from '@/lib/types';
 import { useActiveJobCancel } from '@/hooks/useJob';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import {
   Drawer,
   DrawerContent,
@@ -116,7 +116,12 @@ export default function Composer({ role, prefill, busy, sending, onSend }: Compo
     return list.sort((a, b) => a - b);
   }, [points]);
 
-  /* --- Zone de saisie mobile : 1 à 4 lignes, puis défilement. --- */
+  const desktop = useMediaQuery('(min-width: 1024px)');
+  useEffect(() => {
+    if (desktop) setSheetOpen(false);
+  }, [desktop]);
+
+  /* --- Zone de saisie : 1 à 4 lignes, puis défilement. --- */
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   useEffect(() => {
     const el = textareaRef.current;
@@ -131,7 +136,7 @@ export default function Composer({ role, prefill, busy, sending, onSend }: Compo
     el.placeholder = savedPlaceholder;
     el.style.height = `${Math.min(needed, max)}px`;
     el.style.overflowY = needed > max ? 'auto' : 'hidden';
-  }, [freeText]);
+  }, [freeText, desktop]);
 
   const selectType = (next: DocumentType) => {
     setType(next);
@@ -168,11 +173,11 @@ export default function Composer({ role, prefill, busy, sending, onSend }: Compo
 
   /** Un réglage autre que « Auto » / par défaut est-il choisi ? (pastille du bouton Options) */
   const hasCustomOptions =
-    type !== 'Exercice' || chapters.length > 0 || difficulty !== null || points !== null;
+    type !== 'Exercice' || chapters.length > 0 || difficulty !== null || points !== null || !withSolution;
 
   /* ---------- Boutons d'envoi / d'arrêt ---------- */
 
-  const sendOrStopButton = (variant: 'mobile' | 'desktop') =>
+  const sendOrStopButton = () =>
     hasActiveJob ? (
       <Button
         type="button"
@@ -182,7 +187,7 @@ export default function Composer({ role, prefill, busy, sending, onSend }: Compo
         disabled={cancelling}
         title={fr.composer.stopHint}
         aria-label={fr.composer.stop}
-        className={cn('shrink-0 rounded-full', variant === 'desktop' && 'h-11 w-11')}
+        className="shrink-0"
       >
         <span aria-hidden="true" className="block h-3.5 w-3.5 rounded-[3px] bg-current" />
       </Button>
@@ -193,7 +198,7 @@ export default function Composer({ role, prefill, busy, sending, onSend }: Compo
         disabled={disabled}
         aria-label={fr.composer.send}
         title={fr.composer.sendHint}
-        className={cn('shrink-0 rounded-full', variant === 'desktop' && 'h-11 w-11')}
+        className="shrink-0"
       >
         {sending || pending ? (
           <LoaderPinwheel aria-hidden="true" className="animate-spin" />
@@ -205,13 +210,9 @@ export default function Composer({ role, prefill, busy, sending, onSend }: Compo
 
   /* ---------- Champs partagés (desktop inline / feuille mobile) ---------- */
 
-  const typeChips = (idPrefix: string) => (
+  const typeChips = (
     <div
-      className={cn(
-        idPrefix === 'mobile'
-          ? '-mx-4 flex gap-2 overflow-x-auto px-4 pb-1'
-          : 'flex flex-wrap gap-1.5',
-      )}
+      className="flex flex-wrap gap-2"
       role="group"
       aria-label={fr.composer.type}
     >
@@ -223,14 +224,14 @@ export default function Composer({ role, prefill, busy, sending, onSend }: Compo
             key={option}
             type="button"
             size="sm"
-            variant={selected ? 'default' : 'outline'}
+            variant={selected ? 'secondary' : 'ghost'}
             disabled={locked}
             aria-pressed={selected}
             title={locked ? fr.composer.lockTooltip : undefined}
             onClick={() => selectType(option)}
             className={cn(
               'shrink-0',
-              locked && 'cursor-not-allowed border-border bg-muted text-muted-foreground opacity-60',
+              locked && 'cursor-not-allowed border-border bg-muted text-muted-foreground disabled:opacity-100',
             )}
           >
             {locked && <Lock aria-hidden="true" className="h-3.5 w-3.5" />}
@@ -378,68 +379,41 @@ export default function Composer({ role, prefill, busy, sending, onSend }: Compo
 
   return (
     <>
-      {/* ---------- Desktop : options inline ---------- */}
-      <form onSubmit={submit} className="hidden lg:block">
-        <Card className="p-3.5 shadow-soft">
-          {typeChips('desktop')}
-
-          <div className="mt-3 flex flex-wrap items-end gap-2">
-            <div className={cn(isExam ? 'w-full' : 'min-w-[150px] flex-1')}>
-              {chapterField('desktop')}
+      <form onSubmit={submit} className="rounded-2xl border bg-card p-3 shadow-soft-lg focus-within:border-primary/50 lg:p-4">
+        {desktop && (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {typeChips}
+              {solutionSwitch('desktop')}
             </div>
-            <div className="w-[140px]">{difficultyField('desktop')}</div>
-            <div className="w-[88px]">{pointsField('desktop')}</div>
-            <div className="w-[230px]">{solutionSwitch('desktop')}</div>
-          </div>
-
-          <Textarea
-            value={freeText}
-            onChange={(event) => setFreeText(event.target.value)}
-            onKeyDown={onKeyDown}
-            maxLength={MAX_PROMPT_LENGTH}
-            rows={2}
-            placeholder={fr.composer.placeholder}
-            aria-label={fr.composer.placeholder}
-            className="mt-2.5 min-h-[72px] resize-y text-sm"
-          />
-
-          <div className="mt-2.5 flex items-center justify-between gap-3">
-            <div className="min-w-0 space-y-0.5">
-              <span
-                className={cn(
-                  'block text-[11px] tabular-nums',
-                  tooLong ? 'font-medium text-red-600' : 'text-muted-foreground',
-                )}
-                aria-live="polite"
-              >
-                {fr.composer.counter(prompt.length, MAX_PROMPT_LENGTH)}
-              </span>
-              {tooLong && <p className="text-xs text-red-600">{fr.composer.tooLong}</p>}
-              {hasActiveJob && !tooLong && (
-                <p className="text-xs font-medium text-amber-600">{fr.composer.activeJob}</p>
-              )}
-              <p className="text-[11px] text-muted-foreground">{fr.composer.sendHint}</p>
+            <div className="my-3 grid grid-cols-[minmax(0,1fr)_10rem_7rem] items-end gap-3">
+              <div className={isExam ? 'col-span-full' : 'min-w-0'}>{chapterField('desktop')}</div>
+              {difficultyField('desktop')}
+              {pointsField('desktop')}
             </div>
-            {sendOrStopButton('desktop')}
-          </div>
-        </Card>
-      </form>
-
-      {/* ---------- Mobile : une ligne repliée + feuille d'options ---------- */}
-      <form onSubmit={submit} className="lg:hidden">
-        {hasActiveJob && !tooLong && (
-          <p className="mb-1.5 text-xs font-medium text-amber-600">{fr.composer.activeJob}</p>
+          </>
         )}
-
-        <div className="flex items-end gap-2 rounded-2xl border border-border bg-card p-2 shadow-soft">
+        <Textarea
+          ref={textareaRef}
+          value={freeText}
+          onChange={(event) => setFreeText(event.target.value)}
+          onKeyDown={onKeyDown}
+          maxLength={MAX_PROMPT_LENGTH}
+          rows={1}
+          placeholder={desktop ? fr.composer.placeholder : fr.composer.placeholderMobile}
+          aria-label={fr.composer.placeholderMobile}
+          className="block min-h-11 resize-none border-transparent bg-transparent px-2 leading-6 shadow-none lg:bg-muted/60"
+        />
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <span className="hidden text-xs text-muted-foreground lg:block">{fr.composer.sendHint}</span>
           <Button
             type="button"
             variant="outline"
             onClick={() => setSheetOpen(true)}
             aria-haspopup="dialog"
             aria-expanded={sheetOpen}
-            aria-label={fr.composer.options}
-            className="relative shrink-0 gap-1.5 px-3"
+            aria-label={hasCustomOptions ? fr.composer.customOptions : fr.composer.options}
+            className="relative shrink-0 gap-2 px-3 lg:hidden"
           >
             <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
             <span className="text-xs font-semibold">{fr.composer.options}</span>
@@ -451,41 +425,24 @@ export default function Composer({ role, prefill, busy, sending, onSend }: Compo
             )}
           </Button>
 
-          <Textarea
-            ref={textareaRef}
-            value={freeText}
-            onChange={(event) => setFreeText(event.target.value)}
-            onKeyDown={onKeyDown}
-            maxLength={MAX_PROMPT_LENGTH}
-            rows={1}
-            placeholder={fr.composer.placeholderMobile}
-            aria-label={fr.composer.placeholderMobile}
-            className="block min-h-[44px] w-full min-w-0 flex-1 resize-none rounded-lg px-3 py-2.5 text-base leading-6"
-          />
-
-          {sendOrStopButton('mobile')}
+          <span className="ms-auto text-xs tabular-nums text-muted-foreground" aria-live="polite">
+            {prompt.length >= COUNTER_FROM && fr.composer.counter(prompt.length, MAX_PROMPT_LENGTH)}
+          </span>
+          {sendOrStopButton()}
         </div>
-
-        {tooLong && <p className="mt-1 text-xs text-red-600">{fr.composer.tooLong}</p>}
-        {freeText.length > COUNTER_FROM && (
-          <p
-            className="mt-1 text-end text-[11px] tabular-nums text-muted-foreground"
-            aria-live="polite"
-          >
-            {fr.composer.counter(prompt.length, MAX_PROMPT_LENGTH)}
-          </p>
-        )}
+        {tooLong && <p role="alert" className="mt-1 text-xs text-destructive">{fr.composer.tooLong}</p>}
+        {hasActiveJob && <p className="mt-1 text-xs text-muted-foreground">{fr.composer.activeJob}</p>}
       </form>
 
       {/* ---------- Feuille d'options (mobile) ---------- */}
       <Drawer open={sheetOpen} onOpenChange={setSheetOpen}>
-        <DrawerContent className="lg:hidden">
+        <DrawerContent aria-describedby={undefined} className="lg:hidden">
           <DrawerHeader className="shrink-0 pb-2 pt-1">
             <DrawerTitle className="text-base">{fr.composer.options}</DrawerTitle>
           </DrawerHeader>
 
           <div className="scrollbar-quiet min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-4 pt-1">
-            {typeChips('mobile')}
+            {typeChips}
 
             {chapterField('mobile')}
 
