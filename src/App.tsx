@@ -1,12 +1,14 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { CircleExclamationPoint } from 'lucide-react';
-import Account from '@/pages/Account';
+import { lazy, Suspense } from "react";
 import Chat from '@/pages/Chat';
 import Login from '@/pages/Login';
 import ResetPassword from '@/pages/ResetPassword';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { fr } from '@/lib/fr';
+
+const Account = lazy(() => import("@/pages/Account"));
 
 export default function App() {
   if (!isSupabaseConfigured) {
@@ -52,7 +54,7 @@ export default function App() {
         path="/account"
         element={
           <ProtectedRoute>
-            <Account />
+            <Suspense fallback={<p role="status" className="p-6">{fr.common.loading}</p>}><Account /></Suspense>
           </ProtectedRoute>
         }
       />

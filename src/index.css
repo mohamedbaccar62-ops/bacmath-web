@@ -16,7 +16,7 @@
     --secondary: 226 100% 97%; /* #EEF2FF highlight tint */
     --secondary-foreground: 243 75% 59%;
     --muted: 210 40% 96%; /* #F1F5F9 */
-    --muted-foreground: 215 16% 47%; /* #64748B */
+    --muted-foreground: 215 20% 38%;
     --accent: 226 100% 97%;
     --accent-foreground: 243 75% 59%;
     --destructive: 0 72% 51%; /* #DC2626 */
@@ -57,14 +57,16 @@
     text-rendering: optimizeLegibility;
   }
 
-  /* Mobile (< 1024 px) : 16px minimum pour éviter le zoom automatique iOS. */
-  @media (max-width: 1023px) {
-    input,
-    select,
-    textarea {
-      font-size: 16px !important;
-    }
+  input, textarea, select, [role="combobox"] {
+    font-size: 1rem !important;
   }
+
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+
+  body { overflow-wrap: anywhere; }
 
   ::selection {
     @apply bg-primary/15 text-foreground;
@@ -72,12 +74,9 @@
 }
 
 @layer components {
-  /* Zone tactile confortable sur mobile seulement : le desktop ne bouge pas. */
-  @media (max-width: 1023px) {
-    .tap,
-    button {
-      min-height: 44px;
-    }
+  .tap, button, [role="option"], [role="button"] {
+    min-block-size: 44px;
+    min-inline-size: 44px;
   }
 
   /* Fine couche de profondeur sous les cartes, sans lourdeur. */
@@ -105,5 +104,14 @@
   .scrollbar-quiet::-webkit-scrollbar-thumb {
     border-radius: 9999px;
     background-color: hsl(var(--border));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
