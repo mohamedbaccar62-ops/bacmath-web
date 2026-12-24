@@ -4,7 +4,7 @@ import type { RealtimeChannel } from '@supabase/supabase-js';
 import { toast } from 'sonner';
 import { supabase } from '../lib/supabase';
 import { fr } from '../lib/fr';
-import { isTerminal } from '../lib/constants';
+import { isTerminal, JOB_STEPS } from '../lib/constants';
 import type { Job } from '../lib/types';
 import { refreshProfile } from './useProfile';
 
@@ -13,6 +13,15 @@ const JOB_FIELDS =
 
 /** Intervalle du sondage de secours (Realtime peut décrocher). */
 const POLL_INTERVAL_MS = 5000;
+
+// Un sondage lancé avant une notification Realtime peut finir après celle-ci.
+function latestJob(before: Job | undefined, next: Job): Job {
+  if (!before || before.status === next.status) return next;
+  if (isTerminal(before.status)) return before;
+  if (isTerminal(next.status)) return next;
+  const rank = (job: Job) => JOB_STEPS.findIndex((step) => step === job.status);
+  return rank(next) < rank(before) ? before : next;
+}
 
 /** Résultat de l'annulation renvoyé par la base. */
 export type CancelResult = 'cancelled' | 'not_active';
@@ -100,7 +109,8 @@ export function useJobs(conversationId: string | undefined): JobsState {
   /** Fusionne une version à jour d'un job et rafraîchit les crédits s'il se termine. */
   const applyJob = useCallback((next: Job) => {
     const before = jobsRef.current.find((job) => job.id === next.id);
-    const finished = Boolean(before && !isTerminal(before.status) && isTerminal(next.status));
+    if (!before || latestJob(before, next) === before) return;
+    const finished = !isTerminal(before.status) && isTerminal(next.status);
 
     setJobsSafe(
       jobsRef.current.map((job) => (job.id === next.id ? { ...job, ...next } : job)),
@@ -132,8 +142,9 @@ export function useJobs(conversationId: string | undefined): JobsState {
   // Chaque résultat de requête remplace la liste locale (chargement / rechargement).
   useEffect(() => {
     if (!conversationId || !query.data) return;
-    const next = query.data;
     const before = jobsRef.current;
+    const previousById = new Map(before.map((job) => [job.id, job]));
+    const next = query.data.map((job) => latestJob(previousById.get(job.id), job));
     // Un rechargement peut aussi faire apparaître la fin d'un job
     // (annulation, Realtime perdu) : les crédits doivent suivre.
     const finished = justFinished(before, next);

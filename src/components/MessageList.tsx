@@ -28,18 +28,30 @@ export default function MessageList({
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const last = jobs[jobs.length - 1];
 
-  // Suit la progression : nouveau message, changement de statut ou PDF prêt.
-  // On colle le bas de la liste au bas de la zone de messages (padding inclus).
+  const following = useRef(true);
+
+  // Un nouveau message ouvre le bas du fil. Une étape seule respecte la lecture.
+  useEffect(() => {
+    const scroller = bottomRef.current?.closest('[data-chat-scroll]');
+    if (!scroller) return;
+    following.current = true;
+    const onScroll = () => {
+      following.current = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 64;
+    };
+    scroller.addEventListener('scroll', onScroll);
+    return () => scroller.removeEventListener('scroll', onScroll);
+  }, [last?.id, loading, error]);
+
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       const anchor = bottomRef.current;
-      if (!anchor) return;
+      if (!anchor || !following.current) return;
       const scroller = anchor.closest('[data-chat-scroll]');
       if (scroller) scroller.scrollTop = scroller.scrollHeight;
       else anchor.scrollIntoView({ block: 'end' });
     });
     return () => cancelAnimationFrame(frame);
-  }, [jobs.length, last?.status, last?.pdf_url]);
+  }, [last?.id, last?.status, last?.pdf_url, loading, error]);
 
   if (loading) {
     return (

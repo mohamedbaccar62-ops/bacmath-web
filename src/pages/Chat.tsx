@@ -26,7 +26,8 @@ import { Card } from '@/components/ui/card';
 import { useAuth } from '@/hooks/useAuth';
 import { useJobs } from '@/hooks/useJob';
 import { refreshProfile, useProfile } from '@/hooks/useProfile';
-import { isTerminal, type Chapter, type ComposerPrefill } from '@/lib/constants';
+import { isTerminal, type Chapter, type ComposerPrefill, type GenerationOptions } from '@/lib/constants';
+import { draftKey } from '@/lib/drafts';
 import { fr } from '@/lib/fr';
 import { supabase } from '@/lib/supabase';
 import type { JobStatus } from '@/lib/types';
@@ -81,6 +82,7 @@ export default function Chat() {
   const [prefill, setPrefill] = useState<ComposerPrefill | null>(null);
   const [sending, setSending] = useState(false);
 
+  const storageKey = draftKey(user?.id ?? 'anonymous', conversationId);
   const role = profile?.role ?? 'student';
 
   // Titre de la conversation + détection d'une conversation inconnue / étrangère.
@@ -136,11 +138,11 @@ export default function Chat() {
    * revient par Realtime / sondage.
    */
   const send = useCallback(
-    async (prompt: string): Promise<boolean> => {
+    async (prompt: string, options?: GenerationOptions): Promise<boolean> => {
       setSending(true);
       try {
         const { data, error: fnError } = await supabase.functions.invoke('generate', {
-          body: { prompt, conversation_id: conversationId ?? null },
+          body: { prompt, options, conversation_id: conversationId ?? null },
         });
 
         if (fnError) {
@@ -336,8 +338,10 @@ export default function Chat() {
                 />
               )}
               <Composer
+                key={storageKey}
+                storageKey={storageKey}
                 role={role}
-                prefill={prefill}
+                prefill={conversationId ? null : prefill}
                 busy={activeJob}
                 sending={sending}
                 onSend={send}

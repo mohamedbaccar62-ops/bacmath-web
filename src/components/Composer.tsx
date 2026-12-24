@@ -8,12 +8,14 @@ import {
   MAX_PROMPT_LENGTH,
   POINTS_OPTIONS,
   type Chapter,
+  type GenerationOptions,
   type ComposerPrefill,
   type Difficulty,
   type DocumentType,
 } from '@/lib/constants';
+import { clearSentDraft, readDraft, saveDraft } from '@/lib/drafts';
 import { fr } from '@/lib/fr';
-import { buildPrompt } from '@/lib/promptBuilder';
+import { buildPrompt, wantsSolution } from '@/lib/promptBuilder';
 import type { Role } from '@/lib/types';
 import { useActiveJobCancel } from '@/hooks/useJob';
 import { Button } from '@/components/ui/button';
@@ -36,6 +38,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 
 interface ComposerProps {
+  storageKey: string;
   role: Role;
   /** Contenu imposé par une carte d'exemple de l'écran d'accueil. */
   prefill: ComposerPrefill | null;
@@ -44,7 +47,7 @@ interface ComposerProps {
   /** Envoi en cours (réseau). */
   sending: boolean;
   /** Renvoie `true` si le job a bien été créé (le Composer se vide alors). */
-  onSend: (prompt: string) => Promise<boolean>;
+  onSend: (prompt: string, options: GenerationOptions) => Promise<boolean>;
 }
 
 const AUTO = 'auto';
@@ -59,18 +62,19 @@ function isDesktopViewport(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches;
 }
 
-export default function Composer({ role, prefill, busy, sending, onSend }: ComposerProps) {
+export default function Composer({ storageKey, role, prefill, busy, sending, onSend }: ComposerProps) {
   const isProf = role === 'prof';
 
-  const [type, setType] = useState<DocumentType>('Exercice');
+  const [initial] = useState(() => readDraft(storageKey));
+  const [type, setType] = useState<DocumentType>(initial?.type ?? 'Exercice');
   // Vide = « Auto » : c'est l'agent qui choisit le(s) chapitre(s).
-  const [chapters, setChapters] = useState<Chapter[]>([]);
+  const [chapters, setChapters] = useState<Chapter[]>(initial?.chapters ?? []);
   // `null` = « Auto » : c'est l'agent qui choisit le niveau.
-  const [difficulty, setDifficulty] = useState<Difficulty | null>(null);
-  const [withSolution, setWithSolution] = useState(true);
+  const [difficulty, setDifficulty] = useState<Difficulty | null>(initial?.difficulty ?? null);
+  const [withSolution, setWithSolution] = useState(initial?.withSolution ?? true);
   // `null` = « Auto » : aucun barème imposé.
-  const [points, setPoints] = useState<number | null>(null);
-  const [freeText, setFreeText] = useState('');
+  const [points, setPoints] = useState<number | null>(initial?.points ?? null);
+  const [freeText, setFreeText] = useState(initial?.freeText ?? '');
   const [pending, setPending] = useState(false);
   // Feuille d'options du Composer mobile.
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -90,21 +94,27 @@ export default function Composer({ role, prefill, busy, sending, onSend }: Compo
   const { jobId: activeJobId, cancelling, cancel } = useActiveJobCancel();
   const hasActiveJob = busy || Boolean(activeJobId);
 
-  const isExam = type === 'Examen complet';
+  const documentType = isProf ? type : 'Exercice';
+  const isExam = documentType === 'Examen complet';
   const selectedChapters = isExam ? chapters : chapters.slice(0, 1);
 
-  const prompt = useMemo(
-    () =>
-      buildPrompt({
-        type,
-        chapters: selectedChapters,
-        difficulty,
-        withSolution,
-        points,
-        freeText,
-      }),
-    [type, selectedChapters, difficulty, withSolution, points, freeText],
-  );
+  const options: GenerationOptions = {
+    type: documentType,
+    chapters: selectedChapters,
+    difficulty,
+    withSolution: wantsSolution(freeText, withSolution),
+    points: isExam ? 20 : points,
+  };
+  const draft = useMemo(() => ({
+    type, chapters: type === 'Examen complet' ? chapters : chapters.slice(0, 1),
+    difficulty, withSolution, points: type === 'Examen complet' ? 20 : points, freeText,
+  }), [type, chapters, difficulty, withSolution, points, freeText]);
+
+  useEffect(() => {
+    saveDraft(storageKey, draft);
+  }, [storageKey, draft]);
+
+  const prompt = buildPrompt({ ...options, freeText });
 
   const tooLong = prompt.length > MAX_PROMPT_LENGTH;
   const disabled = busy || sending || pending || tooLong;
@@ -154,9 +164,10 @@ export default function Composer({ role, prefill, busy, sending, onSend }: Compo
     if (disabled) return;
     setPending(true);
     try {
-      const ok = await onSend(prompt);
+      const ok = await onSend(prompt, options);
       if (ok) {
-        setFreeText('');
+        clearSentDraft(storageKey, draft);
+        setFreeText((current) => current === freeText ? '' : current);
         setSheetOpen(false);
       }
     } finally {
@@ -344,7 +355,8 @@ export default function Composer({ role, prefill, busy, sending, onSend }: Compo
         {fr.composer.points}
       </label>
       <Select
-        value={points === null ? AUTO : String(points)}
+        disabled={isExam}
+        value={options.points === null ? AUTO : String(options.points)}
         onValueChange={(value) => setPoints(value === AUTO ? null : Number(value))}
       >
         <SelectTrigger id={`${idPrefix}-points`} aria-label={fr.composer.points}>

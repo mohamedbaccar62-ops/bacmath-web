@@ -98,9 +98,9 @@ export default function AssistantBubble({ job, onRetry, retryDisabled }: Assista
 
         {job.status !== 'done' && job.status !== 'error' && (
           <div className="surface p-4 sm:p-6">
-            <StepTracker status={job.status} />
+            <StepTracker status={job.status} createdAt={job.created_at} />
             <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-              {fr.jobs.estimated} {fr.jobs.canLeave}
+              {fr.jobs.canLeave}
             </p>
           </div>
         )}

@@ -1,15 +1,6 @@
-import type { Chapter, Difficulty, DocumentType } from './constants';
+import type { GenerationOptions } from './constants';
 
-export interface PromptInput {
-  type: DocumentType;
-  /** Vide = « Auto » : aucun chapitre n'est mentionné dans le prompt. */
-  chapters: Chapter[];
-  /** `null` = « Auto » : aucun niveau n'est imposé. */
-  difficulty: Difficulty | null;
-  withSolution: boolean;
-  /** `null` = « Standard » : aucun barème n'est imposé. */
-  points: number | null;
-  /** Précisions libres de l'utilisateur (facultatif). */
+export interface PromptInput extends GenerationOptions {
   freeText: string;
 }
 
@@ -30,15 +21,11 @@ function joinParts(parts: string[]): string {
     .trim();
 }
 
-/**
- * Construit UN prompt français à partir des contrôles du Composer.
- * C'est ce texte qui est envoyé à la Edge Function `generate`.
- *
- * Règle : un contrôle resté sur « Auto » / « Standard » ne produit aucune
- * mention (ni chapitre, ni niveau, ni points). Et si l'utilisateur n'a saisi
- * que du texte libre, ce texte part tel quel : c'est l'agent qui décide du
- * reste (y compris s'il s'agit de mathématiques).
- */
+// Un texte libre peut déjà préciser le corrigé ou provenir d'un ancien message.
+export function wantsSolution(text: string, enabled: boolean): boolean {
+  return enabled && !/(?:\bsans\s+(?:(?:le|les|de)\s+)?corrig[ée]s?(?!\p{L})|(?:^|[.,;!?])\s*sans\s+(?:la\s+)?solutions?\b)/iu.test(text);
+}
+
 export function buildPrompt({
   type,
   chapters,
@@ -48,11 +35,17 @@ export function buildPrompt({
   freeText,
 }: PromptInput): string {
   const list = chapters.join(', ');
-  const text = freeText.trim();
+  const text = freeText.replace(/(?:Fournis le document en PDF\.?\s*)+$/i, '').trim();
+  const withoutCorrection = !wantsSolution(text, true);
+  const solution = withSolution && !withoutCorrection;
   const nothingChosen = list.length === 0 && difficulty === null && points === null;
 
-  if (nothingChosen && text.length > 0) {
-    return joinParts([text, PDF_INSTRUCTION]);
+  if (type === 'Exercice' && nothingChosen && text.length > 0) {
+    const specified = /\bavec\s+(?:(?:son|le|la|une?)\s+)?corrig[ée]/i.test(text);
+    const instruction = solution
+      ? (specified ? '' : 'Avec corrigé détaillé')
+      : (withoutCorrection ? '' : 'Sans corrigé');
+    return joinParts([text, instruction, PDF_INSTRUCTION]);
   }
 
   let subject: string;
@@ -73,10 +66,12 @@ export function buildPrompt({
     );
   }
   if (difficulty !== null) extras.push(`niveau ${difficulty}`);
-  if (withSolution) {
+  if (solution) {
     extras.push(
       type === 'Examen complet' ? 'avec le corrigé détaillé' : 'avec son corrigé détaillé',
     );
+  } else {
+    extras.push('sans corrigé');
   }
 
   const intro = extras.length > 0 ? `${base}, ${extras.join(', ')}.` : `${base}.`;

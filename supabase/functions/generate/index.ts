@@ -1,3 +1,4 @@
+import { parseOptions } from '../_shared/options.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const cors = {
@@ -24,7 +25,16 @@ Deno.serve(async (req) => {
     const prompt = String(body.prompt ?? '').trim();
     if (prompt.length < 5 || prompt.length > 1500) return json({ error: 'bad_prompt' }, 400);
 
+    const options = parseOptions(body.options);
+    if (body.options != null && !options) return json({ error: 'bad_prompt' }, 400);
+
     const admin = createClient(url, service);
+
+    const { data: profile } = await admin.from('profiles').select('role').eq('id', user.id).single();
+    const role = profile?.role ?? 'student';
+    if (options && role !== 'prof' && options.type !== 'Exercice') {
+      return json({ error: 'bad_prompt' }, 400);
+    }
 
     let convId: string | null = body.conversation_id ?? null;
     if (convId) {
@@ -37,8 +47,6 @@ Deno.serve(async (req) => {
       if (error) return json({ error: 'server' }, 500);
       convId = data.id;
     }
-
-    const { data: profile } = await admin.from('profiles').select('role').eq('id', user.id).single();
 
     const { data: jobId, error: rpcErr } = await admin.rpc('start_job', {
       p_user: user.id, p_conv: convId, p_prompt: prompt,
@@ -57,7 +65,7 @@ Deno.serve(async (req) => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Secret': Deno.env.get('N8N_WEBHOOK_SECRET')! },
         body: JSON.stringify({
-          job_id: jobId, user_id: user.id, role: profile?.role ?? 'student',
+          job_id: jobId, user_id: user.id, role, options,
           prompt, conversation_id: convId,
         }),
         signal: AbortSignal.timeout(10000),
