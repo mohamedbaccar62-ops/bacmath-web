@@ -1,6 +1,6 @@
 import { latex } from '../_shared/print.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { maxBytes, teachingStyle, normalizeVectors, paper, plan, uuid, validateGeneration, type Paper } from '../_shared/teacher.ts';
+import { maxBytes, replacement, teachingStyle, normalizeVectors, paper, plan, uuid, validateGeneration, type Paper } from '../_shared/teacher.ts';
 
 const cors = {'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info'};
 const reply=(body:unknown,status=200)=>Response.json(body,{headers:cors,status});
@@ -87,13 +87,23 @@ Deno.serve(async req=>{
       if(action!=='retry'||row.kind!=='source'||!['processing','failed'].includes(row.state)) return fail('invalid');
     }
     if(!endpoint.startsWith('https://')||!secret) return fail('configuration',503);
-    const generation=action==='generate';
+    let change:ReturnType<typeof replacement>|undefined;
+    if(action==='replace') {
+      if(!uuid(id)) return fail('invalid');
+      const {data}=await read().eq('id',id).maybeSingle();
+      if(!data||!['review','ready'].includes(data.state)||data.kind!=='generation') return fail('missing',404);
+      change=replacement(paper(input.content),input.target,input.level,input.instructions);
+    }
+    const generation=action==='generate'||!!change;
     let style:ReturnType<typeof teachingStyle>=null;
-    const spec=generation?plan(input.plan):null;
+    const spec=change?.spec??(generation?plan(input.plan):null);
     let sources:Paper[]=[];
     let hash:string|null=null;
     let file:File|undefined;
-    if(generation) {
+    if(change) {
+      sources=[change.source];
+      if(JSON.stringify(sources).length>40000) return fail('context');
+    } else if(generation) {
       const ids=input.ids;
       if(!Array.isArray(ids)||!ids.length||ids.length>3||!ids.every(uuid)) return fail('invalid');
       const {data}=await read().in('id',ids).eq('state','ready');
@@ -118,7 +128,7 @@ Deno.serve(async req=>{
     const start=action==='retry'
       ?update(id,{state:'processing',created_at:new Date(now).toISOString()}).eq('state','failed')
       :db.from(table).insert({owner_id:owner,kind:generation?'generation':'source',state:'processing',
-        file_hash:hash,source_ids:generation?input.ids:[]});
+        file_hash:hash,source_ids:change?[id]:generation?input.ids:[]});
     const {data:job,error}=await start.select('id').single();
     if(!job) return fail(error?.code==='23505'?'busy':'storage',409);
     pending=job.id;
@@ -131,6 +141,9 @@ Deno.serve(async req=>{
     let content:Paper|undefined;
     if(!spec) content=paper(await workflow({action:'ingest',url}));
     else {
+      if(spec.slots) {
+        spec.instructions='Respecte exactement plan.slots dans l’ordre. Pour chaque exercice, copie chapter et points à l’identique, applique level et rédige un exercice indépendant avec son corrigé. '+spec.instructions;
+      }
       const deadline=Date.now()+122000;
       const remaining=()=>Math.min(75000,Math.max(1,deadline-Date.now()));
       let reason='';
@@ -147,7 +160,9 @@ Deno.serve(async req=>{
           if(verdict.approved===true) content=draft;
           else if(verdict.corrected) content=validateGeneration(verdict.corrected,spec,sources);
           else reason='math';
+          if(content&&change) content=change.merge(content);
         } catch(err) {
+          content=undefined;
           reason=err instanceof Error&&['duplicate','structure'].includes(err.message)?err.message:'invalid';
         }
       }

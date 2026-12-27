@@ -116,3 +116,42 @@ test('mode and structure constraints',()=>{
   assert.throws(()=>rules.plan({...spec,mode:'unknown'}));
   assert.equal(rules.validateGeneration(variant,{...spec,mode:'Variante',preserve:true},[source]).title,doc.title);
 });
+
+const slot={chapter:'Suites',level:'Moyen',points:20};
+test('a custom assessment plan enforces slots, chapters, level and marks',()=>{
+  const custom=rules.plan({...spec,slots:[slot]});
+  assert.equal(rules.validateGeneration(doc,custom,[]).exercises[0].level,'Moyen');
+  for(const slots of [[],[{...slot,points:10}],[{...slot,level:'unknown'}],[{...slot,chapter:' '}]])
+    assert.throws(()=>rules.plan({...spec,slots}));
+  assert.throws(()=>rules.validateGeneration(doc,{...custom,slots:[{...slot,chapter:'Probabilités'}]},[]),/structure/);
+  assert.throws(()=>rules.validateGeneration(doc,{...custom,slots:[{...slot,points:17}]},[]),/structure/);
+});
+test('only unlocked exercises are sent, and replacements keep the original order',()=>{
+  const locked={...exercise,question:'Privé',locked:true};
+  const full={...doc,exercises:[locked,exercise,{...exercise,question:'Autre'}]};
+  const change=rules.replacement(full,'unlocked','Moyen','Groupe B');
+  assert.deepEqual(change.source.exercises,full.exercises.slice(1));
+  assert.equal(change.spec.count,2);
+  assert.throws(()=>rules.replacement(full,0,'Moyen',''));
+  assert.throws(()=>rules.replacement(full,4,'Moyen',''));
+  const next=[{...exercise,question:'B1'},{...exercise,question:'B2'}];
+  assert.deepEqual(change.merge({...doc,exercises:next}).exercises,[locked,...next]);
+  assert.throws(()=>change.merge({...doc,exercises:[locked,next[1]]}),/duplicate/);
+});
+test('replacement creates a separately reviewed copy and excludes all other questions',async()=>{
+  const {send,rows,calls}=harness();
+  const oldId='22222222-2222-2222-2222-222222222222';
+  const fixed={...exercise,question:'Ne pas transmettre',locked:true,points:0};
+  const original={...doc,exercises:[fixed,{...exercise,question:'Autre suite'}]};
+  rows.push({id:oldId,owner_id:'teacher',kind:'generation',state:'review',content:original});
+  const req={action:'replace',target:1,id:oldId,content:original,level:'Moyen',instructions:''};
+  assert.equal((await send({...req,target:0})).status,400);
+  assert.equal((await send({...req,id})).status,404);
+  assert.equal((await send(req)).status,200);
+  assert.equal(calls.length,2);
+  assert.ok(!JSON.stringify(calls).includes('Ne pas transmettre'));
+  assert.deepEqual(rows[0].content,original);
+  assert.equal(rows[1].state,'review');
+  assert.deepEqual(rows[1].content.exercises[0],fixed);
+  assert.equal(rows[1].content.exercises[1].question,exercise.question);
+});

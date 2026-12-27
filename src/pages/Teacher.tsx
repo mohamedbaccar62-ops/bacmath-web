@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Navigate, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, FileText, Upload, Printer, Trash2, Plus, BookOpen, LoaderCircle } from 'lucide-react';
+import { ArrowLeft, FileText, Upload, Printer, Trash2, Plus, BookOpen, LoaderCircle, Lock, LockOpen, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/hooks/useAuth';
 import { useProfile } from '@/hooks/useProfile';
@@ -9,7 +9,7 @@ import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/button';
 import Mark from '@/components/Mark';
 import { latex, word } from '@/lib/teacherExport';
-import { modes, formats, levels, maxBytes, type Paper, type Plan } from '../../supabase/functions/_shared/teacher.ts';
+import { modes, formats, levels, maxBytes, type Paper, type Plan, type Slot } from '../../supabase/functions/_shared/teacher.ts';
 import './teacher.css';
 
 type Row = {
@@ -57,6 +57,15 @@ function Library({owner}:{owner:string}) {
   const model=selected.length===1?rows.find(r=>r.id===selected[0])?.content:null;
   const preserve=!!plan.preserve && !!model && model.exercises.length<=8;
   const count=preserve?model.exercises.length:plan.count;
+  const [custom,setCustom]=useState(false);
+  const [edits,updateSlots]=useState<Partial<Slot>[]>([]);
+  const slots=Array.from({length:Math.min(8,count)},(_,i)=>{
+    const example=model?.exercises[i];
+    return {chapter:example?.chapter??'',level:example?.level??plan.level,
+      points:plan.format==='Série'?(example?.points??0):Math.floor(20/count)+(i<20%count?1:0),...edits[i]};
+  });
+  const total=slots.reduce((sum,e)=>sum+e.points,0);
+  const invalidMarks=custom&&plan.format!=='Série'&&(total!==20||slots.some(e=>!e.points));
   const filtered=rows.filter(r=>[r.content?.title,r.content?.format,...(r.content?.exercises.map(e=>e.chapter)??[])]
     .join(' ').toLowerCase().includes(search.toLowerCase()));
   async function run(body:FormData|Record<string,unknown>,label:string) {
@@ -99,7 +108,10 @@ function Library({owner}:{owner:string}) {
     form.append('file',file);
     void run(form,'Analyse du PDF…');
   }
-  if(draft) return <Editor initial={draft.paper} busy={busy} close={()=>edit(null)}
+  if(draft) return <Editor key={draft.id}
+    replace={rows.some(r=>r.id===draft.id&&r.kind==='generation')?(content,target,instructions)=>
+      run({action:'replace',id:draft.id,content,target,instructions,level:'Type Bac'},'Création et vérification de la copie…'):undefined}
+    initial={draft.paper} busy={busy} close={()=>edit(null)}
     save={content=>run({action:'save',id:draft.id,content},'Enregistrement…')}/>;
   return <main className="teacher mx-auto max-w-6xl px-5 pb-16 sm:px-10">
     <header className="flex items-center justify-between border-b py-5">
@@ -124,14 +136,14 @@ function Library({owner}:{owner:string}) {
           :library.isLoading?<p className="py-5">Chargement…</p>:!filtered.length&&<div className="py-14 text-center text-slate-500">
             <BookOpen className="mx-auto mb-3"/>{rows.length?'Aucun résultat.':'Vos documents et leurs variantes apparaîtront ici.'}</div>}
         {filtered.map(r=>{
-          const title=r.content?.title||'Document du '+new Date(r.created_at).toLocaleDateString('fr-TN');
+          const title=r.content?.title||'Document';
           const locked=r.state==='processing'&&Date.now()-Date.parse(r.created_at)<180000;
           return <article key={r.id} className="flex items-start gap-3 border-b py-5 text-sm">
             <input type="checkbox" className="mt-1 size-4 accent-indigo-600" checked={selected.includes(r.id)}
               disabled={r.state!=='ready'||(!selected.includes(r.id)&&selected.length>=3)}
               aria-label={'Choisir '+title} onChange={e=>{setMatches([]);select(e.target.checked?[...selected,r.id]:selected.filter(x=>x!==r.id));}}/>
             <div className="min-w-0 flex-1"><strong>{title}</strong>
-              <p className="my-1 text-xs text-slate-600">{r.kind==='source'?'Import':'Création'} · {!locked&&r.state==='processing'?'Interrompu':states[r.state]} {r.content&&'· '+r.content.exercises.length+' ex. · T'+r.content.term}</p>
+              <p className="my-1 text-xs text-slate-600">{new Date(r.created_at).toLocaleString('fr-TN',{dateStyle:'short',timeStyle:'short'})} · {r.kind==='source'?'Import':'Création'} · {!locked&&r.state==='processing'?'Interrompu':states[r.state]} {r.content&&'· '+r.content.exercises.length+' ex. · T'+r.content.term}</p>
               <div className="flex flex-wrap gap-4 text-primary">
                 {r.content&&<button className="py-2 font-semibold" onClick={()=>{edit({id:r.id,paper:r.content!});window.scrollTo(0,0);}}>{r.state==='review'?'Vérifier':'Modifier / Imprimer'}</button>}
                 {r.kind==='source'&&<button className="py-2" onClick={()=>run({action:'open',id:r.id},'Ouverture…')}>PDF original</button>}
@@ -143,7 +155,7 @@ function Library({owner}:{owner:string}) {
           </article>;
         })}
       </section>
-      <form className="self-start rounded-2xl border bg-white p-6 shadow-soft" onSubmit={e=>{e.preventDefault();void run({action:'generate',ids:selected,plan:{...plan,count,preserve}},'Création et vérification mathématique…');}}>
+      <form className="self-start rounded-2xl border bg-white p-6 shadow-soft" onSubmit={e=>{e.preventDefault();void run({action:'generate',ids:selected,plan:{...plan,count,preserve,slots:custom?slots:undefined}},'Création et vérification mathématique…');}}>
         <h2 className="flex items-center gap-2 text-lg font-bold"><FileText size={19}/>Créer un document</h2>
         <p className="my-3 text-sm text-slate-600">Cochez 1 à 3 documents vérifiés pour inspirer le nouveau sujet.</p>
         <label>Mode de création<select value={plan.mode} onChange={e=>configure({...plan,mode:e.target.value})}>
@@ -157,13 +169,38 @@ function Library({owner}:{owner:string}) {
         <Settings value={plan} update={v=>configure({...plan,...v})} generating/>
         <label>Niveau<select value={plan.level} onChange={e=>configure({...plan,level:e.target.value})}>{levels.map(x=><option key={x}>{x}</option>)}</select></label>
         <label>Exercices<input type="number" min={1} max={8} disabled={preserve} value={count||''} required onChange={e=>configure({...plan,count:+e.target.value})}/></label>
+        <label><input type="checkbox" className="mr-2 accent-indigo-600" checked={custom}
+          onChange={e=>setCustom(e.target.checked)}/>Définir le plan par exercice</label>
+        {custom&&<div className="mt-3 rounded-xl border bg-slate-50 p-3">
+          {slots.map((slot,i)=>{
+            function adjust(patch:Partial<Slot>) {
+              updateSlots(prev=>{const next=[...prev];next[i]={...next[i],...patch};return next;});
+            }
+            return <fieldset key={i} className="mb-4 border-b pb-4">
+              <legend className="text-sm font-bold">Exercice {i+1}</legend>
+              <input required maxLength={120} aria-label={'Chapitre '+(i+1)} placeholder="Chapitre" value={slot.chapter}
+                onChange={e=>adjust({chapter:e.target.value})}/>
+              <div className="grid grid-cols-[1fr_78px] gap-2">
+                <select aria-label={'Niveau '+(i+1)} value={slot.level} onChange={e=>adjust({level:e.target.value})}>
+                  {levels.map(x=><option key={x}>{x}</option>)}
+                </select>
+                <div className="relative"><input style={{paddingRight:28,appearance:"textfield"}} required aria-label={'Points '+(i+1)} type="number" min={plan.format==='Série'?0:0.25}
+                  step="0.25" max={20} value={slot.points} onChange={e=>adjust({points:+e.target.value})}/><span className="pointer-events-none absolute right-2 top-5 text-xs text-slate-500">pts</span></div>
+              </div>
+            </fieldset>;
+          })}
+          <p role="status" className={invalidMarks?'text-sm text-red-700':'text-sm font-bold'}>
+            Total · {total} pts {invalidMarks?'— ajustez le barème sur 20.':''}
+          </p>
+          <button type="button" className="mt-2 text-xs text-primary" onClick={()=>updateSlots([])}>Réinitialiser le plan</button>
+        </div>}
         <label>Consignes<textarea rows={3} maxLength={600} placeholder="Groupe B, même difficulté, nouvelles données…" value={plan.instructions} onChange={e=>{setMatches([]);configure({...plan,instructions:e.target.value});}}/></label>
         <Button type="button" className="mt-3 w-full" variant="outline"
           disabled={!plan.instructions.trim()||!rows.some(r=>r.kind==='source'&&r.state==='ready')}
           onClick={()=>run({action:'suggest',query:plan.instructions},'Recherche dans vos exercices…')}>Trouver des sources similaires</Button>
         <p className="mt-2 text-xs text-slate-600">Les suggestions remplacent la sélection à partir de vos consignes. Vérifiez les sources avant de générer.</p>
         {matches.map(m=><p key={m.document_id} className="mt-2 text-xs font-semibold">{rows.find(r=>r.id===m.document_id)?.content?.title} · Ex. {m.exercise_no}</p>)}
-        <Button className="mt-5 w-full" disabled={!selected.length}>{selected.length ? 'Générer à partir de '+selected.length+(selected.length===1?' source':' sources') : 'Choisir une source'}</Button>
+        <Button className="mt-5 w-full" disabled={!selected.length||invalidMarks}>{selected.length ? 'Générer à partir de '+selected.length+(selected.length===1?' source':' sources') : 'Choisir une source'}</Button>
       </form>
     </fieldset>
   </main>;
@@ -182,7 +219,7 @@ function Settings({value,update,generating=false}:{value:Meta;update:(v:Partial<
   </>;
 }
 
-function Editor({initial,busy,close,save}:{initial:Paper;busy:string;close:()=>void;save:(v:Paper)=>void}) {
+function Editor({initial,busy,close,save,replace}:{replace?:(doc:Paper,target:number|'unlocked',instructions:string)=>void;initial:Paper;busy:string;close:()=>void;save:(v:Paper)=>void}) {
   const [doc,set]=useState(initial);
   const [answers,show]=useState(false);
   const [heading,rename]=useState('');
@@ -205,7 +242,16 @@ function Editor({initial,busy,close,save}:{initial:Paper;busy:string;close:()=>v
     } catch { toast.error('Export impossible. Vérifiez les champs ou utilisez l’impression.'); }
     finally { setExporting(false); }
   }
+  const [instructions,setInstructions]=useState('');
+  const unlocked=doc.exercises.filter(e=>!e.locked).length;
   const total=doc.exercises.reduce((n,e)=>n+e.points,0);
+  function regenerate(target:number|'unlocked') {
+    if(!replace) return;
+    if(doc.exercises.some(e=>!e.chapter.trim()||!e.question.trim())) {
+      toast.error('Complétez chaque chapitre et énoncé.');return;
+    }
+    replace(doc,target,instructions);
+  }
   function print() {
     requestAnimationFrame(()=>requestAnimationFrame(()=>window.print()));
   }
@@ -221,20 +267,42 @@ function Editor({initial,busy,close,save}:{initial:Paper;busy:string;close:()=>v
         <label>Titre<input required maxLength={160} value={doc.title} onChange={e=>set({...doc,title:e.target.value})}/></label>
         <Settings value={doc} update={v=>set({...doc,...v})}/>
         <div className="mt-6 flex justify-between font-bold"><h2>Exercices</h2><span>Total · {total} pts</span></div>
+        {replace&&<div className="mt-4 rounded-xl bg-indigo-50 p-4 text-sm">
+          <strong>Préparer une autre version</strong>
+          <p className="mt-1 text-slate-600">Verrouillez les exercices à garder. La nouvelle version sera enregistrée séparément avec le même barème.</p>
+          <label>Consignes pour la nouvelle version<input value={instructions} maxLength={600} placeholder="Éviter les questions de cours"
+            onChange={e=>setInstructions(e.target.value)}/></label>
+          <Button type="button" className="mt-3 max-w-full" disabled={!unlocked||unlocked>8} onClick={()=>regenerate('unlocked')}>
+            <RefreshCw/>Refaire les exercices libres ({unlocked})
+          </Button>
+          {unlocked>8&&<p>Choisissez au maximum 8 exercices à refaire.</p>}
+          {busy&&<p role="status" className="mt-2">{busy}</p>}
+        </div>}
         {doc.exercises.map((item,i)=>{
-          function change(key:keyof typeof item,value:string|number) {
+          function change(key:keyof typeof item,value:string|number|boolean) {
             set({...doc,exercises:doc.exercises.map((x,j)=>i===j?{...x,[key]:value}:x)});
           }
           return <section key={i} className="my-4 rounded-xl border bg-card p-4">
-            <div className="flex items-center justify-between"><strong>Exercice {i+1}</strong>
-              <Button type="button" variant="ghost" size="icon" aria-label="Retirer cet exercice" disabled={doc.exercises.length===1}
+            <div className="flex flex-wrap items-center justify-between"><strong>Exercice {i+1}</strong>
+              {replace&&<Button type="button" aria-pressed={!!item.locked} variant={item.locked?'secondary':'ghost'} onClick={()=>change('locked',!item.locked)}>
+                {item.locked?<Lock/>:<LockOpen/>}{item.locked?'Verrouillé':'Verrouiller'}
+              </Button>}
+              <Button type="button" variant="ghost" size="icon" aria-label="Retirer cet exercice" disabled={item.locked||doc.exercises.length===1}
                 onClick={()=>set({...doc,exercises:doc.exercises.filter((_,j)=>i!==j)})}><Trash2/></Button></div>
+            <fieldset disabled={item.locked}>
             <div className="grid grid-cols-[1fr_90px] gap-4">
               <label>Chapitre<input required maxLength={120} value={item.chapter} onChange={e=>change('chapter',e.target.value)}/></label>
               <label>Points<input type="number" min={0} max={20} step={0.25} value={item.points} onChange={e=>change('points',+e.target.value)}/></label>
             </div>
             <label>Énoncé<textarea required rows={6} maxLength={6000} value={item.question} onChange={e=>change('question',e.target.value)}/></label>
             <label>Corrigé<textarea rows={5} maxLength={8000} value={item.answer} onChange={e=>change('answer',e.target.value)}/></label>
+            {replace&&<div className="mt-3 flex flex-wrap items-end gap-3">
+              <label className="flex-1">Niveau visé<select value={item.level??'Type Bac'} onChange={e=>change('level',e.target.value)}>
+                {levels.map(x=><option key={x}>{x}</option>)}
+              </select></label>
+              <Button type="button" variant="outline" onClick={()=>regenerate(i)}><RefreshCw/>Refaire cet exercice</Button>
+            </div>}
+            </fieldset>
           </section>;
         })}
         <Button type="button" variant="outline" disabled={doc.exercises.length>=30}

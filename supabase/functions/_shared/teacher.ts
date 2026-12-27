@@ -1,9 +1,10 @@
 export const formats = ['Devoir de contrôle','Devoir de synthèse','Série','Examen blanc','Corrigé'] as const;
 export const levels = ['Facile','Moyen','Type Bac','Difficile'] as const;
-export type Exercise = {chapter:string; question:string; answer:string; points:number};
+export type Slot = {chapter:string; level:string; points:number};
+export type Exercise = {level?:string; locked?:boolean; chapter:string; question:string; answer:string; points:number};
 export type Paper = {title:string; format:string; term:number; minutes:number; exercises:Exercise[]};
 export const modes=['Variante','Inspiré de mon style','Création originale'] as const;
-export type Plan = {mode?:string; preserve?:boolean;format:string; term:number; minutes:number; level:string; count:number; instructions:string};
+export type Plan = {slots?:Slot[]; mode?:string; preserve?:boolean;format:string; term:number; minutes:number; level:string; count:number; instructions:string};
 export const maxBytes = 5 * 1024 * 1024;
 export function uuid(value:unknown): value is string {
   return typeof value==='string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
@@ -24,20 +25,39 @@ export function plan(v:Plan):Plan {
   if(!levels.some(x=>x===v?.level)||v.format==='Corrigé') throw Error('invalid');
   const mode=v.mode??modes[1];
   if(!modes.some(x=>x===mode)) throw Error('invalid');
-  return {...metadata(v),mode,preserve:v.preserve===true,level:v.level,count:number(v.count,8,1),instructions:line(v.instructions,600,true)};
+  const count=number(v.count,8,1);
+  const settings={...metadata(v),mode,preserve:v.preserve===true,level:v.level,count,instructions:line(v.instructions,600,true)};
+  if(v.slots===undefined) return settings;
+  if(!Array.isArray(v.slots)||v.slots.length!==count) throw Error('invalid');
+  const slots=v.slots.map(slot=>{
+    if(!levels.some(level=>level===slot?.level)) throw Error('invalid');
+    return {chapter:line(slot.chapter,120),level:slot.level,points:marks(slot.points)};
+  });
+  if(v.format!=='Série' && (slots.some(x=>!x.points)||slots.reduce((n,x)=>n+x.points,0)!==20)) throw Error('marks');
+  return {...settings,slots};
+}
+function marks(points:number) {
+  return number(typeof points==='number'?points*4:NaN,80)/4;
 }
 export function paper(v:Paper):Paper {
   const meta=metadata(v);
   if(!Array.isArray(v.exercises)||!v.exercises.length||v.exercises.length>30) throw Error('invalid');
   const exercises=v.exercises.map(e=>({
     chapter:line(e?.chapter,120),question:line(e?.question,6000),answer:line(e?.answer,8000,true),
-    points:number(typeof e.points==='number'?e.points*4:NaN,80)/4
+    points:marks(e.points),
+    ...(e.locked===true?{locked:true}:{}),
+    ...(levels.some(level=>level===e.level)?{level:e.level}:{})
   }));
   return {...meta,title:line(v.title,160),exercises};
 }
 export function validateGeneration(v:Paper,p:Plan,sources:Paper[]) {
   const doc=paper(v);
   if(doc.exercises.length!==p.count||doc.exercises.some(e=>!e.answer)) throw Error('invalid');
+  doc.exercises=doc.exercises.map(({chapter,question,answer,points},i)=>{
+    const slot=p.slots?.[i];
+    if(slot && (slot.points!==points||slot.chapter.toLowerCase()!==chapter.toLowerCase())) throw Error('structure');
+    return {chapter,question,answer,points,...(slot?{level:slot.level}:{})};
+  });
   if(p.format!=='Série' && doc.exercises.reduce((sum,e)=>sum+e.points,0)!==20) throw Error('invalid');
   const key=(s:string)=>s.toLowerCase().replace(/\s/g,'');
   if(p.preserve) {
@@ -82,4 +102,22 @@ export function normalizeVectors(raw:unknown,expected:number) {
     if(!Number.isFinite(norm)||!norm) throw Error('embedding');
     return v.map(n=>n/norm);
   });
+}
+
+
+// Only selected exercises are sent to the model. Restore untouched exercises locally.
+export function replacement(doc:Paper,target:unknown,level:string,instructions:string) {
+  const indexes=doc.exercises.flatMap((e,i)=>!e.locked&&(target==='unlocked'||target===i)?[i]:[]);
+  if(!indexes.length||indexes.length>8) throw Error('invalid');
+  const exercises=indexes.map(i=>doc.exercises[i]);
+  const slots=exercises.map(e=>({chapter:e.chapter,level:e.level??level,points:e.points}));
+  const spec=plan({format:'Série',term:doc.term,minutes:doc.minutes,mode:modes[1],count:slots.length,level,instructions,slots});
+  return {spec,source:{...doc,exercises},merge(fresh:Paper):Paper {
+    if(fresh.exercises.length!==indexes.length) throw Error('invalid');
+    const result=[...doc.exercises];
+    indexes.forEach((index,j)=>{result[index]=fresh.exercises[j];});
+    const key=(s:string)=>s.toLowerCase().replace(/\s/g,'');
+    if(indexes.some(i=>result.some((e,j)=>i!==j&&key(e.question)===key(result[i].question)))) throw Error('duplicate');
+    return {...doc,exercises:result};
+  }};
 }
