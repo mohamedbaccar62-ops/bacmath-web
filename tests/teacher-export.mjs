@@ -25,3 +25,13 @@ test('editable docx separates the subject and solution',async()=>{
   assert.ok(data.includes('Test &amp; &lt;test&gt;'));
   assert.ok(!data.includes('privée'));
 });
+
+test('all class labels export to Word and TeX including the legacy fallback',async()=>{
+  const {classes,classLabel}=await import('../supabase/functions/_shared/teacher.ts');
+  for(const schoolClass of classes.flat()){
+    const paper={...doc,schoolClass};
+    assert.ok((await word(paper,'',false).text()).includes(classLabel(schoolClass)));
+    assert.ok(latex(paper,'',true).includes(schoolClass.split(' ').slice(1).join(' ').replace('’',"'")));
+  }
+  assert.ok(latex(doc,'',false).includes('Sciences expérimentales'));
+});

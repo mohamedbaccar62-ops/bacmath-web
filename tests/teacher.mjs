@@ -79,7 +79,7 @@ test('upload, review, duplicate detection and private generation',async()=>{
   form.set('file',new File(['%PDF-sample'],'series.pdf',{type:'application/pdf'}));
   assert.equal((await send(form)).status,200);
   assert.equal(rows[0].state,'review');
-  assert.deepEqual(calls,[{action:'ingest',url:'temporary'}]);
+  assert.deepEqual(calls,[{action:'ingest',url:'temporary',schoolClass:rules.defaultClass,classes:rules.classes.flat()}]);
   assert.equal((await send(form)).status,409);
   const content={...doc,exercises:[{...exercise,question:'Autre exercice'}]};
   assert.equal((await send({action:'save',id,content})).status,200);
@@ -154,4 +154,28 @@ test('replacement creates a separately reviewed copy and excludes all other ques
   assert.equal(rows[1].state,'review');
   assert.deepEqual(rows[1].content.exercises[0],fixed);
   assert.equal(rows[1].content.exercises[1].question,exercise.question);
+});
+
+test('secondary classes survive generation, review, editing and replacement',()=>{
+  assert.equal(new Set(rules.classes.flat()).size,21);
+  for(const schoolClass of rules.classes.flat()){
+    const target=rules.plan({...spec,schoolClass,level:'Moyen'});
+    const output=rules.validateGeneration({...doc,schoolClass:'4e Lettres'},target,[]);
+    assert.equal(output.schoolClass,schoolClass);
+    const edited=rules.paper(output);
+    assert.equal(rules.replacement(edited,0,'Moyen','').spec.schoolClass,schoolClass);
+  }
+  assert.throws(()=>rules.plan({...spec,schoolClass:'1re Sciences expérimentales'}));
+  assert.throws(()=>rules.paper({...doc,schoolClass:'2e Mathématiques'}));
+  assert.equal(rules.schoolClass(doc.schoolClass),'4e Sciences expérimentales');
+});
+
+test('cross-class sources do not leak into the automatic style profile',async()=>{
+  const {send,rows,calls}=harness();
+  rows.push({id,owner_id:'teacher',kind:'source',state:'ready',content:{...doc,exercises:[{...exercise,question:'Exemple'}]}});
+  const target={...spec,level:'Moyen',schoolClass:'2e Sciences'};
+  assert.equal((await send({action:'generate',plan:target,ids:[id]})).status,200);
+  assert.equal(calls[0].style,null);
+  assert.equal(calls[1].draft.schoolClass,target.schoolClass);
+  assert.equal(rows[1].content.schoolClass,target.schoolClass);
 });

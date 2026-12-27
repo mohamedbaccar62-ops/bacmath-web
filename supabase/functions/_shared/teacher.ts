@@ -1,10 +1,26 @@
+const upper=['Mathématiques','Sciences expérimentales','Sciences techniques','Sciences de l’informatique','Économie et gestion','Lettres','Sport'];
+export const tracks=[
+  ['Tronc commun','Sport'],
+  ['Sciences','Technologies de l’informatique','Économie et services','Lettres','Sport'],
+  upper,upper
+];
+export const classes=tracks.map((sections,i)=>sections.map(s=>(i===0?'1re':(i+1)+'e')+' '+s));
+export const defaultClass='4e Sciences expérimentales';
+export function schoolClass(value:unknown):string {
+  if(value===undefined) return defaultClass;
+  if(typeof value!=='string'||!classes.some(group=>group.includes(value))) throw Error('invalid class');
+  return value;
+}
+export function classLabel(value?:string) {
+  return schoolClass(value).replace(/^1re /,'1ʳᵉ ').replace(/^([234])e /,'$1ᵉ ');
+}
 export const formats = ['Devoir de contrôle','Devoir de synthèse','Série','Examen blanc','Corrigé'] as const;
 export const levels = ['Facile','Moyen','Type Bac','Difficile'] as const;
 export type Slot = {chapter:string; level:string; points:number};
 export type Exercise = {level?:string; locked?:boolean; chapter:string; question:string; answer:string; points:number};
-export type Paper = {title:string; format:string; term:number; minutes:number; exercises:Exercise[]};
+export type Paper = {schoolClass?:string; title:string; format:string; term:number; minutes:number; exercises:Exercise[]};
 export const modes=['Variante','Inspiré de mon style','Création originale'] as const;
-export type Plan = {slots?:Slot[]; mode?:string; preserve?:boolean;format:string; term:number; minutes:number; level:string; count:number; instructions:string};
+export type Plan = {schoolClass?:string; slots?:Slot[]; mode?:string; preserve?:boolean;format:string; term:number; minutes:number; level:string; count:number; instructions:string};
 export const maxBytes = 5 * 1024 * 1024;
 export function uuid(value:unknown): value is string {
   return typeof value==='string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
@@ -19,7 +35,7 @@ function number(v:unknown,max:number,min=0) {
 }
 function metadata(v:Paper|Plan) {
   if(!formats.some(x=>x===v?.format)) throw Error('invalid');
-  return {format:v.format,term:number(v.term,3,1),minutes:number(v.minutes,300)};
+  return {...(v.schoolClass!==undefined?{schoolClass:schoolClass(v.schoolClass)}:{}),format:v.format,term:number(v.term,3,1),minutes:number(v.minutes,300)};
 }
 export function plan(v:Plan):Plan {
   if(!levels.some(x=>x===v?.level)||v.format==='Corrigé') throw Error('invalid');
@@ -51,7 +67,7 @@ export function paper(v:Paper):Paper {
   return {...meta,title:line(v.title,160),exercises};
 }
 export function validateGeneration(v:Paper,p:Plan,sources:Paper[]) {
-  const doc=paper(v);
+  const doc=paper({...v,schoolClass:p.schoolClass});
   if(doc.exercises.length!==p.count||doc.exercises.some(e=>!e.answer)) throw Error('invalid');
   doc.exercises=doc.exercises.map(({chapter,question,answer,points},i)=>{
     const slot=p.slots?.[i];
@@ -111,7 +127,7 @@ export function replacement(doc:Paper,target:unknown,level:string,instructions:s
   if(!indexes.length||indexes.length>8) throw Error('invalid');
   const exercises=indexes.map(i=>doc.exercises[i]);
   const slots=exercises.map(e=>({chapter:e.chapter,level:e.level??level,points:e.points}));
-  const spec=plan({format:'Série',term:doc.term,minutes:doc.minutes,mode:modes[1],count:slots.length,level,instructions,slots});
+  const spec=plan({schoolClass:doc.schoolClass,format:'Série',term:doc.term,minutes:doc.minutes,mode:modes[1],count:slots.length,level,instructions,slots});
   return {spec,source:{...doc,exercises},merge(fresh:Paper):Paper {
     if(fresh.exercises.length!==indexes.length) throw Error('invalid');
     const result=[...doc.exercises];

@@ -1,4 +1,4 @@
-import type { Paper } from '../../supabase/functions/_shared/teacher.ts';
+import { classLabel, type Paper } from '../../supabase/functions/_shared/teacher.ts';
 import { latex } from '../../supabase/functions/_shared/print.ts';
 
 export { latex };
@@ -39,7 +39,7 @@ export function word(doc:Paper,heading:string,answers:boolean) {
   const para=(s:string,bold=false)=>'<w:p><w:pPr><w:spacing w:after="80"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Cambria" w:hAnsi="Cambria"/>'+
     (bold?'<w:b/><w:sz w:val="26"/>':'')+'</w:rPr><w:t xml:space="preserve">'+xml(s)+'</w:t></w:r></w:p>';
   const body=(heading?para(heading):'')+para((answers?'Corrigé — ':'')+doc.title,true)+
-    para('4ᵉ Sciences expérimentales · '+doc.format+' · Trimestre '+doc.term+(doc.minutes?' · '+doc.minutes+' min':''))+
+    para(classLabel(doc.schoolClass)+' · '+doc.format+' · Trimestre '+doc.term+(doc.minutes?' · '+doc.minutes+' min':''))+
     doc.exercises.map((e,i)=>para('Exercice '+(i+1)+(e.points?' ('+e.points+' pts)':''),true)+
       (answers?e.answer:e.question).split(/\r?\n/).filter(Boolean).map(s=>para(s)).join('')).join('');
   return zip({

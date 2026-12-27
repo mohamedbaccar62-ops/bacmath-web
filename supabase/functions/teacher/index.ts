@@ -1,6 +1,6 @@
 import { latex } from '../_shared/print.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { maxBytes, replacement, teachingStyle, normalizeVectors, paper, plan, uuid, validateGeneration, type Paper } from '../_shared/teacher.ts';
+import { schoolClass, classes, maxBytes, replacement, teachingStyle, normalizeVectors, paper, plan, uuid, validateGeneration, type Paper } from '../_shared/teacher.ts';
 
 const cors = {'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info'};
 const reply=(body:unknown,status=200)=>Response.json(body,{headers:cors,status});
@@ -27,7 +27,9 @@ Deno.serve(async req=>{
   try {
     if(Number(req.headers.get('content-length'))>maxBytes+65536) return fail('size',413);
     const upload=req.headers.get('content-type')?.includes('multipart/form-data');
-    const input=upload?{action:'upload',file:(await req.formData()).get('file')}:await req.json();
+    const form=upload?await req.formData():null;
+    const input=form?{action:'upload',file:form.get('file'),schoolClass:form.get('schoolClass')??undefined}:await req.json();
+    const target=schoolClass(input.schoolClass);
     const {action,id}=input;
     const endpoint=env('TEACHER_WEBHOOK_URL');
     const secret=env('TEACHER_WEBHOOK_SECRET');
@@ -110,8 +112,9 @@ Deno.serve(async req=>{
       if(!data||data.length!==ids.length) return fail('missing',404);
       sources=ids.map((key:string)=>paper(data.find(r=>r.id===key)?.content));
       if(spec?.preserve && (sources.length!==1||sources[0].exercises.length!==spec.count)) return fail('invalid');
-      const {data:examples}=await read().eq('kind','source').eq('state','ready').order('created_at',{ascending:false}).limit(12);
-      style=teachingStyle((examples??[]).map(r=>paper(r.content)));
+      const {data:examples}=await read().eq('kind','source').eq('state','ready').order('created_at',{ascending:false}).limit(100);
+      style=teachingStyle((examples??[]).filter(r=>schoolClass(r.content?.schoolClass)===schoolClass(spec?.schoolClass))
+        .slice(0,12).map(r=>paper(r.content)));
       if(JSON.stringify(sources).length>40000) return fail('context');
     } else if(upload) {
       if(!(input.file instanceof File)||input.file.size>maxBytes||await input.file.slice(0,5).text()!=='%PDF-') return fail('size');
@@ -139,7 +142,11 @@ Deno.serve(async req=>{
     const url=generation?null:(await bucket.createSignedUrl(path(pending),120)).data?.signedUrl;
     if(!generation&&!url) throw Error('storage');
     let content:Paper|undefined;
-    if(!spec) content=paper(await workflow({action:'ingest',url}));
+    if(!spec) {
+      const result=await workflow({action:'ingest',url,schoolClass:target,classes:classes.flat()});
+      const detected=classes.flat().includes(result.schoolClass)?result.schoolClass:target;
+      content=paper({...result,schoolClass:detected});
+    }
     else {
       if(spec.slots) {
         spec.instructions='Respecte exactement plan.slots dans l’ordre. Pour chaque exercice, copie chapter et points à l’identique, applique level et rédige un exercice indépendant avec son corrigé. '+spec.instructions;

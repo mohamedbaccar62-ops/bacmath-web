@@ -9,7 +9,7 @@ import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/button';
 import Mark from '@/components/Mark';
 import { latex, word } from '@/lib/teacherExport';
-import { modes, formats, levels, maxBytes, type Paper, type Plan, type Slot } from '../../supabase/functions/_shared/teacher.ts';
+import { classes, defaultClass, classLabel, modes, formats, levels, maxBytes, type Paper, type Plan, type Slot } from '../../supabase/functions/_shared/teacher.ts';
 import './teacher.css';
 
 type Row = {
@@ -26,7 +26,7 @@ const errors:Record<string,string>={
   processing:'Document incomplet ou illisible. Réessayez avec un PDF plus court.',
   invalid:'Vérifiez le titre, les chapitres, les questions et le barème.',
 };
-const initial:Plan={mode:modes[1],preserve:false,format:formats[0],term:1,minutes:60,level:'Type Bac',count:3,instructions:''};
+const initial:Plan={schoolClass:defaultClass,mode:modes[1],preserve:false,format:formats[0],term:1,minutes:60,level:'Type Bac',count:3,instructions:''};
 
 export default function Teacher() {
   const { user }=useAuth();
@@ -40,6 +40,7 @@ function Library({owner}:{owner:string}) {
   const [busy,setBusy]=useState('');
   const [selected,select]=useState<string[]>([]);
   const [matches,setMatches]=useState<{document_id:string;exercise_no:number}[]>([]);
+  const [onlyClass,filterClass]=useState(false);
   const [search,setSearch]=useState('');
   const [plan,configure]=useState(initial);
   const [draft,edit]=useState<{id:string;paper:Paper}|null>(null);
@@ -61,12 +62,15 @@ function Library({owner}:{owner:string}) {
   const [edits,updateSlots]=useState<Partial<Slot>[]>([]);
   const slots=Array.from({length:Math.min(8,count)},(_,i)=>{
     const example=model?.exercises[i];
-    return {chapter:example?.chapter??'',level:example?.level??plan.level,
+    return {chapter:example?.chapter??'',level:example?.level==='Type Bac'&&!(plan.schoolClass??defaultClass).startsWith('4')?plan.level:example?.level??plan.level,
       points:plan.format==='Série'?(example?.points??0):Math.floor(20/count)+(i<20%count?1:0),...edits[i]};
   });
   const total=slots.reduce((sum,e)=>sum+e.points,0);
   const invalidMarks=custom&&plan.format!=='Série'&&(total!==20||slots.some(e=>!e.points));
-  const filtered=rows.filter(r=>[r.content?.title,r.content?.format,...(r.content?.exercises.map(e=>e.chapter)??[])]
+  const target=plan.schoolClass??defaultClass;
+  const availableLevels=target.startsWith('4')?levels:levels.filter(x=>x!=='Type Bac');
+  const filtered=rows.filter(r=>!onlyClass||!r.content||(r.content.schoolClass??defaultClass)===target)
+    .filter(r=>[r.content?.title,classLabel(r.content?.schoolClass),r.content?.format,...(r.content?.exercises.map(e=>e.chapter)??[])]
     .join(' ').toLowerCase().includes(search.toLowerCase()));
   async function run(body:FormData|Record<string,unknown>,label:string) {
     if(busy) return;
@@ -78,6 +82,7 @@ function Library({owner}:{owner:string}) {
         throw Error(errors[info?.error]||'Service indisponible. Réessayez plus tard.');
       }
       if(data.matches) {
+        filterClass(false);
         setMatches(data.matches);
         select(data.matches.map((m:{document_id:string})=>m.document_id));
         setSearch('');
@@ -106,11 +111,12 @@ function Library({owner}:{owner:string}) {
     if(file.size>maxBytes||file.type!=='application/pdf') return toast.error(errors.size);
     const form=new FormData();
     form.append('file',file);
+    form.append('schoolClass',target);
     void run(form,'Analyse du PDF…');
   }
   if(draft) return <Editor key={draft.id}
     replace={rows.some(r=>r.id===draft.id&&r.kind==='generation')?(content,target,instructions)=>
-      run({action:'replace',id:draft.id,content,target,instructions,level:'Type Bac'},'Création et vérification de la copie…'):undefined}
+      run({action:'replace',id:draft.id,content,target,instructions,level:(content.schoolClass??defaultClass).startsWith('4')?'Type Bac':'Moyen'},'Création et vérification de la copie…'):undefined}
     initial={draft.paper} busy={busy} close={()=>edit(null)}
     save={content=>run({action:'save',id:draft.id,content},'Enregistrement…')}/>;
   return <main className="teacher mx-auto max-w-6xl px-5 pb-16 sm:px-10">
@@ -119,7 +125,14 @@ function Library({owner}:{owner:string}) {
       <Link to="/" className="flex items-center gap-2 text-sm text-primary"><ArrowLeft size={16}/>Discussions</Link>
     </header>
     <h1 className="mt-10 text-3xl font-bold tracking-tight">Ma bibliothèque</h1>
-    <p className="mb-7 mt-2 text-sm text-slate-600">4ᵉ Sciences expérimentales · Mathématiques</p>
+    <div className="mb-7 grid items-end gap-3 sm:grid-cols-[minmax(0,360px)_1fr]">
+      <label>Classe cible<select disabled={!!busy} value={target} onChange={e=>{
+        const schoolClass=e.target.value;
+        configure({...plan,schoolClass,level:!schoolClass.startsWith('4')&&plan.level==='Type Bac'?'Moyen':plan.level});
+        updateSlots([]);select([]);setMatches([]);
+      }}><ClassOptions/></select></label>
+      <p className="pb-2 text-sm text-slate-600">Cette classe guide la création et sert de référence si le PDF ne précise pas de classe.</p>
+    </div>
     {busy&&<p role="status" className="mb-4 flex items-center gap-2 text-primary"><LoaderCircle className="animate-spin"/>{busy}</p>}
     <fieldset disabled={!!busy} className="grid min-w-0 gap-8 lg:grid-cols-[1fr_340px]">
       <section className="min-w-0">
@@ -132,6 +145,9 @@ function Library({owner}:{owner:string}) {
         </label>
         <p className="my-3 text-xs leading-5 text-slate-600">Accès privé. L’analyse par IA transmet le document à OpenRouter et à ses prestataires. Retirez les données des élèves avant l’envoi.</p>
         <input type="search" aria-label="Rechercher" placeholder="Rechercher un titre ou un chapitre" value={search} onChange={e=>setSearch(e.target.value)}/>
+        <label><input type="checkbox" className="mr-2 accent-indigo-600" checked={onlyClass} onChange={e=>{
+          filterClass(e.target.checked);select([]);setMatches([]);
+        }}/>Afficher uniquement cette classe</label>
         {library.isError?<p role="alert" className="py-6">Bibliothèque inaccessible. <button onClick={()=>library.refetch()} className="underline">Réessayer</button></p>
           :library.isLoading?<p className="py-5">Chargement…</p>:!filtered.length&&<div className="py-14 text-center text-slate-500">
             <BookOpen className="mx-auto mb-3"/>{rows.length?'Aucun résultat.':'Vos documents et leurs variantes apparaîtront ici.'}</div>}
@@ -143,11 +159,12 @@ function Library({owner}:{owner:string}) {
               disabled={r.state!=='ready'||(!selected.includes(r.id)&&selected.length>=3)}
               aria-label={'Choisir '+title} onChange={e=>{setMatches([]);select(e.target.checked?[...selected,r.id]:selected.filter(x=>x!==r.id));}}/>
             <div className="min-w-0 flex-1"><strong>{title}</strong>
+              {r.content&&<p className="mt-1 text-xs text-primary">{classLabel(r.content.schoolClass)}</p>}
               <p className="my-1 text-xs text-slate-600">{new Date(r.created_at).toLocaleString('fr-TN',{dateStyle:'short',timeStyle:'short'})} · {r.kind==='source'?'Import':'Création'} · {!locked&&r.state==='processing'?'Interrompu':states[r.state]} {r.content&&'· '+r.content.exercises.length+' ex. · T'+r.content.term}</p>
               <div className="flex flex-wrap gap-4 text-primary">
                 {r.content&&<button className="py-2 font-semibold" onClick={()=>{edit({id:r.id,paper:r.content!});window.scrollTo(0,0);}}>{r.state==='review'?'Vérifier':'Modifier / Imprimer'}</button>}
                 {r.kind==='source'&&<button className="py-2" onClick={()=>run({action:'open',id:r.id},'Ouverture…')}>PDF original</button>}
-                {!locked&&!r.content&&r.kind==='source'&&<button onClick={()=>run({action:'retry',id:r.id},'Analyse…')}>Réessayer</button>}
+                {!locked&&!r.content&&r.kind==='source'&&<button onClick={()=>run({action:'retry',id:r.id,schoolClass:target},'Analyse…')}>Réessayer</button>}
               </div>
             </div>
             <Button variant="ghost" size="icon" aria-label={'Supprimer '+title} disabled={locked}
@@ -158,6 +175,9 @@ function Library({owner}:{owner:string}) {
       <form className="self-start rounded-2xl border bg-white p-6 shadow-soft" onSubmit={e=>{e.preventDefault();void run({action:'generate',ids:selected,plan:{...plan,count,preserve,slots:custom?slots:undefined}},'Création et vérification mathématique…');}}>
         <h2 className="flex items-center gap-2 text-lg font-bold"><FileText size={19}/>Créer un document</h2>
         <p className="my-3 text-sm text-slate-600">Cochez 1 à 3 documents vérifiés pour inspirer le nouveau sujet.</p>
+        <p className="text-sm font-semibold text-primary">{classLabel(target)}</p>
+        {rows.some(r=>selected.includes(r.id)&&(r.content?.schoolClass??defaultClass)!==target)&&
+          <p className="mt-2 text-xs text-amber-800">Une source est d’une autre classe. Vérifiez les prérequis et les chapitres avant de distribuer le sujet.</p>}
         <label>Mode de création<select value={plan.mode} onChange={e=>configure({...plan,mode:e.target.value})}>
           {modes.map(x=><option key={x}>{x}</option>)}
         </select></label>
@@ -167,7 +187,7 @@ function Library({owner}:{owner:string}) {
           Reprendre la structure</label>
         <p className="mt-1 text-xs text-slate-600">Une source de 8 exercices maximum. Conserve le nombre et la numérotation des questions.</p>
         <Settings value={plan} update={v=>configure({...plan,...v})} generating/>
-        <label>Niveau<select value={plan.level} onChange={e=>configure({...plan,level:e.target.value})}>{levels.map(x=><option key={x}>{x}</option>)}</select></label>
+        <label>Niveau<select value={plan.level} onChange={e=>configure({...plan,level:e.target.value})}>{availableLevels.map(x=><option key={x}>{x}</option>)}</select></label>
         <label>Exercices<input type="number" min={1} max={8} disabled={preserve} value={count||''} required onChange={e=>configure({...plan,count:+e.target.value})}/></label>
         <label><input type="checkbox" className="mr-2 accent-indigo-600" checked={custom}
           onChange={e=>setCustom(e.target.checked)}/>Définir le plan par exercice</label>
@@ -182,7 +202,7 @@ function Library({owner}:{owner:string}) {
                 onChange={e=>adjust({chapter:e.target.value})}/>
               <div className="grid grid-cols-[1fr_78px] gap-2">
                 <select aria-label={'Niveau '+(i+1)} value={slot.level} onChange={e=>adjust({level:e.target.value})}>
-                  {levels.map(x=><option key={x}>{x}</option>)}
+                  {availableLevels.map(x=><option key={x}>{x}</option>)}
                 </select>
                 <div className="relative"><input style={{paddingRight:28,appearance:"textfield"}} required aria-label={'Points '+(i+1)} type="number" min={plan.format==='Série'?0:0.25}
                   step="0.25" max={20} value={slot.points} onChange={e=>adjust({points:+e.target.value})}/><span className="pointer-events-none absolute right-2 top-5 text-xs text-slate-500">pts</span></div>
@@ -206,9 +226,16 @@ function Library({owner}:{owner:string}) {
   </main>;
 }
 
-type Meta=Pick<Paper,'term'|'format'|'minutes'>;
+function ClassOptions() {
+  return <>{classes.map((group,i)=><optgroup key={i} label={['Première','Deuxième','Troisième','Baccalauréat'][i]}>
+    {group.map(value=><option key={value} value={value}>{classLabel(value)}</option>)}
+  </optgroup>)}</>;
+}
+
+type Meta=Pick<Paper,'schoolClass'|'term'|'format'|'minutes'>;
 function Settings({value,update,generating=false}:{value:Meta;update:(v:Partial<Meta>)=>void;generating?:boolean}) {
   return <>
+    {!generating&&<label>Classe<select value={value.schoolClass??defaultClass} onChange={e=>update({schoolClass:e.target.value})}><ClassOptions/></select></label>}
     <label>Document<select value={value.format} onChange={e=>update({format:e.target.value})}>
       {formats.filter(x=>!generating||x!=='Corrigé').map(x=><option key={x}>{x}</option>)}
     </select></label>
@@ -221,6 +248,7 @@ function Settings({value,update,generating=false}:{value:Meta;update:(v:Partial<
 
 function Editor({initial,busy,close,save,replace}:{replace?:(doc:Paper,target:number|'unlocked',instructions:string)=>void;initial:Paper;busy:string;close:()=>void;save:(v:Paper)=>void}) {
   const [doc,set]=useState(initial);
+  const bac=(doc.schoolClass??defaultClass).startsWith('4');
   const [answers,show]=useState(false);
   const [heading,rename]=useState('');
   const [exporting,setExporting]=useState(false);
@@ -265,7 +293,8 @@ function Editor({initial,busy,close,save,replace}:{replace?:(doc:Paper,target:nu
         <h1 className="mb-2 mt-6 text-2xl font-bold">Vérifier le document</h1>
         <p className="text-sm text-slate-600">Relisez les formules, les données et le corrigé avant de distribuer ce document.</p>
         <label>Titre<input required maxLength={160} value={doc.title} onChange={e=>set({...doc,title:e.target.value})}/></label>
-        <Settings value={doc} update={v=>set({...doc,...v})}/>
+        <Settings value={doc} update={v=>set({...doc,...v,exercises:v.schoolClass&&!v.schoolClass.startsWith('4')?
+          doc.exercises.map(e=>e.level==='Type Bac'?{...e,level:'Moyen'}:e):doc.exercises})}/>
         <div className="mt-6 flex justify-between font-bold"><h2>Exercices</h2><span>Total · {total} pts</span></div>
         {replace&&<div className="mt-4 rounded-xl bg-indigo-50 p-4 text-sm">
           <strong>Préparer une autre version</strong>
@@ -297,8 +326,8 @@ function Editor({initial,busy,close,save,replace}:{replace?:(doc:Paper,target:nu
             <label>Énoncé<textarea required rows={6} maxLength={6000} value={item.question} onChange={e=>change('question',e.target.value)}/></label>
             <label>Corrigé<textarea rows={5} maxLength={8000} value={item.answer} onChange={e=>change('answer',e.target.value)}/></label>
             {replace&&<div className="mt-3 flex flex-wrap items-end gap-3">
-              <label className="flex-1">Niveau visé<select value={item.level??'Type Bac'} onChange={e=>change('level',e.target.value)}>
-                {levels.map(x=><option key={x}>{x}</option>)}
+              <label className="flex-1">Niveau visé<select value={item.level??(bac?'Type Bac':'Moyen')} onChange={e=>change('level',e.target.value)}>
+                {levels.filter(x=>bac||x!=='Type Bac').map(x=><option key={x}>{x}</option>)}
               </select></label>
               <Button type="button" variant="outline" onClick={()=>regenerate(i)}><RefreshCw/>Refaire cet exercice</Button>
             </div>}
@@ -325,7 +354,7 @@ function Editor({initial,busy,close,save,replace}:{replace?:(doc:Paper,target:nu
     <article className="hidden font-serif text-black print:block">
       <header className="border-b border-black pb-3">{heading}
         <h1 className="text-center text-xl font-bold">{answers?'Corrigé — ':''}{doc.title}</h1>
-        <p className="text-center">4ᵉ Sciences expérimentales · Trimestre {doc.term}{doc.minutes?' · '+doc.minutes+' min':''}</p>
+        <p className="text-center">{classLabel(doc.schoolClass)} · Trimestre {doc.term}{doc.minutes?' · '+doc.minutes+' min':''}</p>
       </header>
       {doc.exercises.map((e,i)=><section key={i} className="mt-6">
         <h2 className="mb-2 break-after-avoid font-bold">Exercice {i+1}{e.points?' ('+e.points+' pts)':''}</h2>

@@ -1,4 +1,4 @@
-import type { Paper } from './teacher.ts';
+import { schoolClass, type Paper } from './teacher.ts';
 
 const symbols: Record<string,string> = {
   '≤':'leq','≥':'geq','≠':'neq','≈':'approx','∞':'infty','∈':'in','∉':'notin','∪':'cup','∩':'cap',
@@ -72,6 +72,7 @@ function lines(text:string) {
   return out.join('\\par\n');
 }
 export function latex(doc:Paper,heading:string,answers:boolean) {
+  const section=schoolClass(doc.schoolClass);
   const title=(answers?'Corrigé — ':'')+doc.title;
   return String.raw`\documentclass[11pt,a4paper]{article}
 \usepackage[T1]{fontenc}
@@ -84,7 +85,7 @@ export function latex(doc:Paper,heading:string,answers:boolean) {
 \setlength{\emergencystretch}{3em}
 \raggedright
 \begin{document}
-{\small\sffamily ${plain(heading)}\hfill 4\textsuperscript{e} Sciences expérimentales}\par
+{\small\sffamily ${plain(heading)}\hfill ${section[0]}\textsuperscript{${section.startsWith('1')?'re':'e'}} ${plain(section.slice(section.indexOf(' ')+1))}}\par
 {\Large\bfseries\color{ink} ${plain(title)}}\par
 {\small\sffamily ${plain(doc.format)} \quad Trimestre ${doc.term} ${doc.minutes?'\\hfill '+doc.minutes+' min':''}}\par
 \vspace{3pt}{\color{ink}\hrule}\vspace{3pt}
