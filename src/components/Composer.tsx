@@ -15,7 +15,7 @@ import {
 } from '@/lib/constants';
 import { clearSentDraft, readDraft, saveDraft } from '@/lib/drafts';
 import { fr } from '@/lib/fr';
-import { buildPrompt, wantsSolution } from '@/lib/promptBuilder';
+import { buildPrompt, resolveRequest } from '@/lib/promptBuilder';
 import type { Role } from '@/lib/types';
 import { useActiveJobCancel } from '@/hooks/useJob';
 import { Button } from '@/components/ui/button';
@@ -96,15 +96,10 @@ export default function Composer({ storageKey, role, prefill, busy, sending, onS
 
   const documentType = isProf ? type : 'Exercice';
   const isExam = documentType === 'Examen complet';
-  const selectedChapters = isExam ? chapters : chapters.slice(0, 1);
 
-  const options: GenerationOptions = {
-    type: documentType,
-    chapters: selectedChapters,
-    difficulty,
-    withSolution: wantsSolution(freeText, withSolution),
-    points: isExam ? 20 : points,
-  };
+  const { freeText: requestText, ...options } = resolveRequest({
+    type: documentType, chapters, difficulty, withSolution, points,
+  }, freeText, isProf);
   const draft = useMemo(() => ({
     type, chapters: type === 'Examen complet' ? chapters : chapters.slice(0, 1),
     difficulty, withSolution, points: type === 'Examen complet' ? 20 : points, freeText,
@@ -114,7 +109,7 @@ export default function Composer({ storageKey, role, prefill, busy, sending, onS
     saveDraft(storageKey, draft);
   }, [storageKey, draft]);
 
-  const prompt = buildPrompt({ ...options, freeText });
+  const prompt = buildPrompt({ ...options, freeText: requestText });
 
   const tooLong = prompt.length > MAX_PROMPT_LENGTH;
   const disabled = busy || sending || pending || tooLong;

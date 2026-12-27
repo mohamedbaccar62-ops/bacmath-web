@@ -92,3 +92,25 @@ create trigger jobs_refund after update on jobs
   for each row execute function refund_on_error();
 
 alter publication supabase_realtime add table jobs;
+
+-- Ignore late workflow updates after completion, cancellation or timeout.
+create function public.protect_final_jobs() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if old.status in ('done', 'error') then
+    return null;
+  end if;
+  return new;
+end $$;
+
+create trigger protect_final_jobs before update on public.jobs
+  for each row execute function public.protect_final_jobs();
+
+-- Supabase Cron. The existing jobs_refund trigger returns the credit.
+create extension if not exists pg_cron;
+select cron.schedule('expire-jobs', '* * * * *', $job$
+  update public.jobs
+     set status = 'error', error = 'timeout', finished_at = now()
+   where status not in ('done', 'error')
+     and created_at < now() - interval '15 minutes'
+$job$);

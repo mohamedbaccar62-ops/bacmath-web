@@ -207,6 +207,7 @@ export const fr = {
     progress: 'Progression de la génération',
     step: (current: number, total: number) => `Étape ${current} sur ${total}`,
     canLeave: 'Tu peux quitter cette page, le résultat restera dans ta conversation.',
+    timeout: 'La génération a dépassé 15 minutes. Ton crédit a été remboursé. Tu peux réessayer.',
     failed: 'La génération a échoué. Ton crédit a été remboursé.',
     cancelled: 'Génération arrêtée. Ton crédit a été remboursé.',
     failedNoDocument:
@@ -362,3 +363,20 @@ export const fr = {
 } as const;
 
 export type ErrorKey = keyof typeof fr.errors;
+
+export function jobErrorMessage(error: string | null): string {
+  const [stage, reason] = (error ?? '').split(':');
+  switch (stage) {
+    case 'review_failed':
+      if (reason === 'difficulty_mismatch') return 'Le niveau demandé n’a pas pu être respecté. Ton crédit a été remboursé.';
+      if (reason === 'repeated_exercise') return 'Cet exercice a déjà été proposé. Ton crédit a été remboursé.';
+      return 'La vérification du document a échoué. Ton crédit a été remboursé.';
+    case 'compile_failed': return 'La création du PDF a échoué. Ton crédit a été remboursé.';
+    case 'generation_failed':
+    case 'n8n_unreachable': return 'Le générateur est indisponible. Ton crédit a été remboursé. Réessaie plus tard.';
+    case 'timeout': return fr.jobs.timeout;
+    case 'cancelled': return fr.jobs.cancelled;
+    case 'no_document': return fr.jobs.failedNoDocument;
+    default: return fr.jobs.failed;
+  }
+}

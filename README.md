@@ -63,6 +63,16 @@ This repository contains the **frontend**. The AI pipeline (n8n workflow, prompt
 | AI orchestration | n8n (self-hosted, Docker, AWS EC2, Caddy with automatic HTTPS) |
 | AI | OpenRouter (generator and reviewer LLMs, embeddings), Pinecone |
 | Documents | LaTeX compiled to PDF through an API |
+
+## Generation monitoring
+
+Run `npm run monitor` with a cached Supabase CLI and a linked project. The command queries the linked database in read-only mode. It reports jobs created in the past 24 hours, 7 days and 30 days. It runs on demand.
+
+- Success means a completed job with an HTTP(S) PDF link. The report does not download files or track opens.
+- The success rate excludes cancellations and unfinished jobs. An unfinished job older than 15 minutes counts as overdue.
+- Median and 95th percentile times use seconds from creation to completion for successful jobs with valid timestamps. Check the sample size in `timed` before interpreting these numbers.
+- Failure counts use categories only. Raw errors, prompts and links stay in the database. Deleted jobs disappear from the report.
+
 ## Roadmap
 
 - Devoir and full exam modes (teachers), variants, `.tex` download

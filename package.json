@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "monitor": "npx --offline --yes=false supabase db query --remote --read-only --file supabase/generation-report.sql -o table",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit"
   },

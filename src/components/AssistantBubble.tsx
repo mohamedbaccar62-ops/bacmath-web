@@ -1,5 +1,5 @@
 import { CircleExclamationPoint, CircleX, BookOpen, RotateCcw } from 'lucide-react';
-import { fr } from '@/lib/fr';
+import { fr, jobErrorMessage } from '@/lib/fr';
 import type { Job } from '@/lib/types';
 import { CHAPTERS } from '@/lib/constants';
 import PdfCard from '@/components/PdfCard';
@@ -78,7 +78,7 @@ export default function AssistantBubble({ job, onRetry, retryDisabled }: Assista
               />
               <div className="min-w-0">
                 <p className="text-sm font-semibold leading-relaxed text-red-800">
-                  {fr.jobs.failed}
+                  {jobErrorMessage(job.error)}
                 </p>
                 <Button
                   type="button"

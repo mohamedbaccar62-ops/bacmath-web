@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { CircleExclamationPoint, MessageSquare } from 'lucide-react';
-import { fr } from '@/lib/fr';
+import { fr, jobErrorMessage } from '@/lib/fr';
 import type { Job } from '@/lib/types';
 import AssistantBubble from '@/components/AssistantBubble';
 import UserBubble from '@/components/UserBubble';
@@ -111,8 +111,7 @@ export default function MessageList({
         {last.status === 'done'
           ? last.pdf_url ? fr.jobs.pdfReady : fr.jobs.pdfMissing
           : last.status === 'error'
-            ? last.error === 'cancelled' ? fr.jobs.cancelled
-              : last.error === 'no_document' ? fr.jobs.failedNoDocument : fr.jobs.failed
+            ? jobErrorMessage(last.error)
             : fr.jobs.steps[last.status]}
       </p>
       {jobs.map((job) => (

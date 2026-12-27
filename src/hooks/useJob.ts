@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { toast } from 'sonner';
 import { supabase } from '../lib/supabase';
-import { fr } from '../lib/fr';
+import { fr, jobErrorMessage } from '../lib/fr';
 import { isTerminal, JOB_STEPS } from '../lib/constants';
 import type { Job } from '../lib/types';
 import { refreshProfile } from './useProfile';
@@ -82,13 +82,7 @@ function justFinished(before: Job[], next: Job[]): boolean {
 /** Toast de remboursement quand un job se termine en erreur (ou est annulé). */
 function notifyRefund(job: Job) {
   if (job.status !== 'error') return;
-  toast.error(
-    job.error === 'cancelled'
-      ? fr.jobs.cancelled
-      : job.error === 'no_document'
-        ? fr.jobs.failedNoDocument
-        : fr.jobs.failed,
-  );
+  toast.error(jobErrorMessage(job.error));
 }
 
 /**

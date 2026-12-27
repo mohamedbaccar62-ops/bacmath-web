@@ -31,3 +31,28 @@ test('reject invalid choices before creating a job', () => {
     { difficulty: 'unknown' }, { withSolution: 'false' }, { type: 'other' },
   ]) assert.equal(parseOptions({ ...options, ...change }), null);
 });
+
+test('written difficulty and document requests respect the account type', async () => {
+  const { resolveRequest } = await import('../src/lib/promptBuilder.ts');
+  const text = 'donner moi un devoir facile';
+  const settings = { ...options, difficulty: 'Difficile' };
+  const student = resolveRequest(settings, text, false);
+  assert.equal(student.type, 'Exercice');
+  assert.equal(student.difficulty, 'Facile');
+  assert.doesNotMatch(buildPrompt(student), /devoir|Difficile/);
+  const teacher = resolveRequest(settings, text, true);
+  assert.equal(teacher.type, 'Devoir');
+  assert.match(buildPrompt(teacher), /un devoir surveillé.*niveau Facile/);
+  assert.equal(resolveRequest(settings, 'un exercice pour préparer un devoir', true).type, 'Exercice');
+  assert.equal(resolveRequest(settings, 'pas facile', false).difficulty, 'Difficile');
+});
+
+test('job failures describe the stage without exposing provider messages', async () => {
+  const { jobErrorMessage } = await import('../src/lib/fr.ts');
+  assert.match(jobErrorMessage('review_failed:difficulty_mismatch:regenerated'), /niveau/);
+  assert.match(jobErrorMessage('review_failed:numbering_mismatch'), /vérification/);
+  assert.match(jobErrorMessage('compile_failed:http_429'), /PDF/);
+  assert.match(jobErrorMessage('generation_failed:timeout'), /générateur/);
+  assert.doesNotMatch(jobErrorMessage('compile_failed:private detail'), /private/);
+  assert.equal(jobErrorMessage(null), fr.jobs.failed);
+});

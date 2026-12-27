@@ -78,3 +78,24 @@ export function buildPrompt({
 
   return joinParts([intro, text, PDF_INSTRUCTION]);
 }
+
+// Résoudre la demande une seule fois pour le texte et les options envoyées.
+export function resolveRequest(options: GenerationOptions, freeText: string, isProf: boolean): PromptInput {
+  const document = /^(\s*(?:(?:donne[rz]?|génère|prépare|crée|je veux)(?:[- ]moi)?\s+)?(?:un\s+)?)(devoir(?: surveillé)?|examen complet|exercice)\b/i;
+  const requested = freeText.match(document)?.[2].toLowerCase();
+  let type = isProf ? options.type : 'Exercice';
+  if (requested && isProf) {
+    type = requested.startsWith('devoir') ? 'Devoir'
+      : requested === 'exercice' ? 'Exercice' : 'Examen complet';
+  }
+  const level = freeText.match(/(?:^|\bniveau\s+|\b(?:devoir|exercice|examen|surveillé|complet)\s+)(facile|moyen|difficile|type bac)\b/i)?.[1];
+  const difficulty = (['Facile', 'Moyen', 'Difficile', 'Type Bac'] as const)
+    .find(value => value.toLowerCase() === level?.toLowerCase()) ?? options.difficulty;
+  return {
+    type, difficulty,
+    chapters: type === 'Examen complet' ? options.chapters : options.chapters.slice(0, 1),
+    points: type === 'Examen complet' ? 20 : options.points,
+    withSolution: wantsSolution(freeText, options.withSolution),
+    freeText: isProf ? freeText : freeText.replace(document, '$1exercice'),
+  };
+}
