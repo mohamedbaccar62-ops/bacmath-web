@@ -1,0 +1,165 @@
+import { latex } from '../_shared/print.ts';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { maxBytes, teachingStyle, normalizeVectors, paper, plan, uuid, validateGeneration, type Paper } from '../_shared/teacher.ts';
+
+const cors = {'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info'};
+const reply=(body:unknown,status=200)=>Response.json(body,{headers:cors,status});
+const fail=(error:string,status=400)=>reply({error},status);
+const env=(key:string)=>Deno.env.get(key) || '';
+
+Deno.serve(async req=>{
+  if(req.method==='OPTIONS') return new Response('ok',{headers:cors});
+  if(req.method!=='POST') return fail('method',405);
+  const db=createClient(env('SUPABASE_URL'),env('SUPABASE_SERVICE_ROLE_KEY'),{auth:{persistSession:false}});
+  const token=req.headers.get('Authorization')?.match(/^Bearer (.+)$/i)?.[1];
+  if(!token) return fail('unauthorized',401);
+  const {data:{user}}=await db.auth.getUser(token);
+  if(!user) return fail('unauthorized',401);
+  const owner=user.id;
+  const {data:profile}=await db.from('profiles').select('role').eq('id',owner).single();
+  if(profile?.role!=='prof') return fail('forbidden',403);
+  const table='teacher_documents';
+  const bucket=db.storage.from('teacher-pdfs');
+  const path=(id:string)=>owner+'/'+id+'.pdf';
+  const read=()=>db.from(table).select('id,kind,state,content,created_at').eq('owner_id',owner);
+  const update=(id:string,changes:Record<string,unknown>)=>db.from(table).update(changes).eq('owner_id',owner).eq('id',id);
+  let pending='';
+  try {
+    if(Number(req.headers.get('content-length'))>maxBytes+65536) return fail('size',413);
+    const upload=req.headers.get('content-type')?.includes('multipart/form-data');
+    const input=upload?{action:'upload',file:(await req.formData()).get('file')}:await req.json();
+    const {action,id}=input;
+    const endpoint=env('TEACHER_WEBHOOK_URL');
+    const secret=env('TEACHER_WEBHOOK_SECRET');
+    async function workflow(payload:unknown,timeout=95000,suffix='') {
+      if(!endpoint.startsWith('https://')||!secret) throw Error('configuration');
+      const response=await fetch(endpoint+suffix,{method:'POST',redirect:'error',signal:AbortSignal.timeout(timeout),
+        headers:{'content-type':'application/json','X-Teacher-Secret':secret},body:JSON.stringify(payload)});
+      if(!response.ok) throw Error('workflow');
+      return response.json();
+    }
+    async function embed(input:string[]) {
+      const output=await workflow({action:'embed',input},25000);
+      return normalizeVectors(output.vectors,input.length);
+    }
+    if(action==='pdf') {
+      const doc=paper(input.content);
+      const answers=input.answers===true;
+      if(answers&&doc.exercises.some(e=>!e.answer)) return fail('invalid');
+      const heading=typeof input.heading==='string'?input.heading.slice(0,120):'';
+      const tex=latex(doc,heading,answers);
+      if(tex.length>150000) return fail('context');
+      const result=await workflow({tex},65000,'-pdf');
+      if(typeof result.pdf!=='string'||!result.pdf.startsWith('JVBERi')) return fail('compile',502);
+      return reply({pdf:result.pdf});
+    }
+    if(action==='suggest') {
+      if(typeof input.query!=='string'||!input.query.trim()||input.query.length>600) return fail('invalid');
+      const [vector]=await embed([input.query.trim()]);
+      const {data,error}=await db.rpc('teacher_matches',{p_owner:owner,p_query:vector});
+      if(error) return fail('storage',500);
+      return reply({matches:data});
+    }
+    if(['save','delete','open','retry'].includes(action)) {
+      if(!uuid(id)) return fail('invalid');
+      const {data:row}=await read().eq('id',id).maybeSingle();
+      if(!row) return fail('missing',404);
+      if(action==='open' && row.kind==='source') {
+        const {data}=await bucket.createSignedUrl(path(id),90);
+        return data?reply({url:data.signedUrl}):fail('missing',404);
+      }
+      if(row.state==='processing' && Date.parse(row.created_at)>Date.now()-180000) return fail('busy',409);
+      if(action==='delete') {
+        if(row.kind==='source' && (await bucket.remove([path(id)])).error) return fail('storage',500);
+        const result=await db.from(table).delete().eq('owner_id',owner).eq('id',id);
+        return result.error?fail('storage',500):reply({id});
+      }
+      if(action==='save' && ['ready','review'].includes(row.state)) {
+        const content=paper(input.content);
+        let embeddings:number[][]|null=null;
+        if(row.kind==='source') {
+          try { embeddings=await embed(content.exercises.map(e=>(e.chapter+' — '+e.question).slice(0,3000))); }
+          catch { /* Keep the corrected source usable even if the index provider fails. */ }
+        }
+        const {error}=await update(id,{content,state:'ready',embeddings}).select('id').single();
+        return error?fail('storage',500):reply({id,indexed:row.kind!=='source'||!!embeddings});
+      }
+      if(action!=='retry'||row.kind!=='source'||!['processing','failed'].includes(row.state)) return fail('invalid');
+    }
+    if(!endpoint.startsWith('https://')||!secret) return fail('configuration',503);
+    const generation=action==='generate';
+    let style:ReturnType<typeof teachingStyle>=null;
+    const spec=generation?plan(input.plan):null;
+    let sources:Paper[]=[];
+    let hash:string|null=null;
+    let file:File|undefined;
+    if(generation) {
+      const ids=input.ids;
+      if(!Array.isArray(ids)||!ids.length||ids.length>3||!ids.every(uuid)) return fail('invalid');
+      const {data}=await read().in('id',ids).eq('state','ready');
+      if(!data||data.length!==ids.length) return fail('missing',404);
+      sources=ids.map((key:string)=>paper(data.find(r=>r.id===key)?.content));
+      if(spec?.preserve && (sources.length!==1||sources[0].exercises.length!==spec.count)) return fail('invalid');
+      const {data:examples}=await read().eq('kind','source').eq('state','ready').order('created_at',{ascending:false}).limit(12);
+      style=teachingStyle((examples??[]).map(r=>paper(r.content)));
+      if(JSON.stringify(sources).length>40000) return fail('context');
+    } else if(upload) {
+      if(!(input.file instanceof File)||input.file.size>maxBytes||await input.file.slice(0,5).text()!=='%PDF-') return fail('size');
+      file=input.file;
+      const digest=await crypto.subtle.digest('SHA-256',await input.file.arrayBuffer());
+      hash=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
+      if((await read().eq('file_hash',hash).maybeSingle()).data) return fail('duplicate',409);
+    } else if(action!=='retry') return fail('invalid');
+    const now=Date.now();
+    await db.from(table).update({state:'failed'}).eq('owner_id',owner).eq('state','processing').lt('created_at',new Date(now-180000).toISOString());
+    const {count,error:countError}=await db.from(table).select('id',{count:'exact',head:true}).eq('owner_id',owner);
+    if(countError) return fail('storage',500);
+    if((count??0)>=100 && action!=='retry') return fail('limit',409);
+    const start=action==='retry'
+      ?update(id,{state:'processing',created_at:new Date(now).toISOString()}).eq('state','failed')
+      :db.from(table).insert({owner_id:owner,kind:generation?'generation':'source',state:'processing',
+        file_hash:hash,source_ids:generation?input.ids:[]});
+    const {data:job,error}=await start.select('id').single();
+    if(!job) return fail(error?.code==='23505'?'busy':'storage',409);
+    pending=job.id;
+    if(file && (await bucket.upload(path(pending),file,{contentType:'application/pdf'})).error) {
+      await db.from(table).delete().eq('owner_id',owner).eq('id',pending);
+      return fail('storage',500);
+    }
+    const url=generation?null:(await bucket.createSignedUrl(path(pending),120)).data?.signedUrl;
+    if(!generation&&!url) throw Error('storage');
+    let content:Paper|undefined;
+    if(!spec) content=paper(await workflow({action:'ingest',url}));
+    else {
+      const deadline=Date.now()+122000;
+      const remaining=()=>Math.min(75000,Math.max(1,deadline-Date.now()));
+      let reason='';
+      for(let attempt=0;attempt<2&&!content;attempt++) {
+        if(remaining()<15000) break;
+        try {
+          const output=await workflow({action:'generate',plan:spec,sources,style,reason},remaining());
+          const draft=validateGeneration(output,spec,sources);
+          const review=()=>workflow({action:'review',plan:spec,draft},remaining());
+          const verdict=await review().catch(err=>{
+            if(attempt || remaining()<15000) throw err;
+            return review();
+          });
+          if(verdict.approved===true) content=draft;
+          else if(verdict.corrected) content=validateGeneration(verdict.corrected,spec,sources);
+          else reason='math';
+        } catch(err) {
+          reason=err instanceof Error&&['duplicate','structure'].includes(err.message)?err.message:'invalid';
+        }
+      }
+      if(!content) throw Error('review');
+    }
+    const saved=await update(pending,{content,state:'review'}).eq('state','processing').select('id').single();
+    if(saved.error) throw Error('storage');
+    return reply({id:pending});
+  } catch (err) {
+    if(err instanceof Error&&err.message==='configuration') return fail('configuration',503);
+    if(pending) await update(pending,{state:'failed'}).eq('state','processing');
+    if(err instanceof Error&&err.message==='review') return fail('review',502);
+    return fail(pending?'processing':'invalid',pending?502:400);
+  }
+});

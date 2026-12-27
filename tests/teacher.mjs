@@ -1,0 +1,118 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import ts from 'typescript';
+import * as rules from '../supabase/functions/_shared/teacher.ts';
+
+const exercise={chapter:'Suites',question:'Calculer u₁.',answer:'u₁ = 3',points:20};
+const doc={title:'Test',format:'Devoir de contrôle',minutes:60,term:2,exercises:[exercise]};
+const spec=rules.plan({...doc,instructions:'Groupe B',level:'Type Bac',count:1});
+const id='12345678-1234-1234-1234-123456789012';
+
+test('review strips untrusted fields and rejects invalid marks',()=>{
+  assert.deepEqual(rules.paper({...doc,owner_id:'another'}),doc);
+  for(const points of [-1,1.3,Infinity,21,'5']) {
+    assert.throws(()=>rules.paper({...doc,exercises:[{...exercise,points}]}));
+  }
+  assert.throws(()=>rules.plan({...spec,count:9}));
+  assert.throws(()=>rules.plan({...spec,level:'unknown'}));
+});
+
+test('variants require original questions, solutions, correct counts and total',()=>{
+  assert.deepEqual(rules.validateGeneration(doc,spec,[]),doc);
+  assert.throws(()=>rules.validateGeneration(doc,spec,[doc]),/duplicate/);
+  for(const change of [{answer:''},{points:19}]) {
+    assert.throws(()=>rules.validateGeneration({...doc,exercises:[{...exercise,...change}]},spec,[]));
+  }
+  assert.throws(()=>rules.validateGeneration(doc,{...spec,count:2},[]));
+});
+
+// Run the actual Edge handler with local fakes for Deno, Supabase and n8n.
+const source=readFileSync('supabase/functions/teacher/index.ts','utf8').replace(/^import .*$/gm,'');
+const js=ts.transpile(source,{target:ts.ScriptTarget.ES2022});
+function harness(role='prof', approve=true) {
+  const rows=[],calls=[];
+  let handler;
+  const db={
+    auth:{getUser:()=>({data:{user:{id:'teacher'}}})},
+    storage:{from:()=>({upload:()=>({}),createSignedUrl:()=>({data:{signedUrl:'temporary'}})})},
+    from(table) {
+      if(table==='profiles') return {select(){return this},eq(){return this},single:()=>({data:{role}})};
+      let filtered=rows,patch;
+      return {
+        select(){return this},order(){return this},limit(){return this},
+        eq(k,v){filtered=filtered.filter(r=>r[k]===v);return this},
+        in(k,v){filtered=filtered.filter(r=>v.includes(r[k]));return this},
+        lt(k,v){filtered=filtered.filter(r=>r[k]<v);return this},
+        insert(row){filtered=[{...row,id}];rows.push(...filtered);return this},
+        update(change){patch=change;return this},
+        single(){if(patch) filtered.forEach(r=>Object.assign(r,patch));return {data:filtered[0]}},
+        maybeSingle(){return this.single()},
+        then(resolve){if(patch) filtered.forEach(r=>Object.assign(r,patch));resolve({data:filtered,count:filtered.length})}
+      };
+    }
+  };
+  const deno={env:{get:()=> 'https://example.invalid'},serve:f=>{handler=f}};
+  const invoke=async(_,options)=>{calls.push(JSON.parse(options.body));if(calls.at(-1).action==='review') return Response.json({approved:approve});return Response.json(calls.at(-1).action==='embed'?{vectors:[Array(1024).fill(1)]}:doc)};
+  Function('Deno','createClient','fetch',...Object.keys(rules),js)(deno,()=>db,invoke,...Object.values(rules));
+  const send=body=>handler(new Request('https://example.invalid',{method:'POST',headers:{Authorization:'Bearer test'},
+    body:body instanceof FormData?body:JSON.stringify(body)}));
+  return {send,rows,calls};
+}
+
+test('students, foreign sources and unreviewed documents cannot trigger generation',async()=>{
+  const request={action:'generate',plan:spec,ids:[id]};
+  assert.equal((await harness('student').send(request)).status,403);
+  const {send,rows,calls}=harness();
+  rows.push({id,owner_id:'other',state:'ready',content:doc});
+  assert.equal((await send(request)).status,404);
+  assert.equal((await send({action:'open',id})).status,404);
+  rows[0].owner_id='teacher';
+  rows[0].state='review';
+  assert.equal((await send(request)).status,404);
+  assert.equal(calls.length,0);
+});
+
+test('upload, review, duplicate detection and private generation',async()=>{
+  const {send,rows,calls}=harness();
+  const form=new FormData();
+  form.set('file',new File(['%PDF-sample'],'series.pdf',{type:'application/pdf'}));
+  assert.equal((await send(form)).status,200);
+  assert.equal(rows[0].state,'review');
+  assert.deepEqual(calls,[{action:'ingest',url:'temporary'}]);
+  assert.equal((await send(form)).status,409);
+  const content={...doc,exercises:[{...exercise,question:'Autre exercice'}]};
+  assert.equal((await send({action:'save',id,content})).status,200);
+  assert.equal(rows[0].state,'ready');
+  assert.equal((await send({action:'generate',plan:spec,ids:[id]})).status,200);
+  assert.equal(calls[1].action,'embed');
+  assert.equal(rows[0].embeddings[0][0],1/32);
+  assert.deepEqual(calls[2],{action:'generate',plan:spec,sources:[content],style:rules.teachingStyle([content]),reason:''});
+  assert.equal(calls[3].action,'review');
+  assert.equal(rows[1].state,'review');
+});
+
+test('reject incomplete or invalid embedding batches',()=>{
+  for(const v of [[],[[0]], [Array(1024).fill(0)], [Array(1024).fill(NaN)]])
+    assert.throws(()=>rules.normalizeVectors(v,1));
+  assert.equal(rules.teachingStyle([]),null);
+  assert.deepEqual(rules.teachingStyle([doc]).verbesFréquents,['calculer']);
+});
+
+test('rejected drafts get one fresh attempt and cannot become ready',async()=>{
+  const {send,rows,calls}=harness('prof',false);
+  rows.push({id,owner_id:'teacher',kind:'source',state:'ready',content:{...doc,exercises:[{...exercise,question:'Source'}]}});
+  const r=await send({action:'generate',plan:spec,ids:[id]});
+  assert.equal(r.status,502);
+  assert.deepEqual(calls.map(c=>c.action),['generate','review','generate','review']);
+  assert.equal(rows[1].state,'failed');
+});
+
+test('mode and structure constraints',()=>{
+  const source={...doc,exercises:[{...exercise,question:'1) Calculer 2 + 3.'}]};
+  const variant={...doc,exercises:[{...exercise,question:'1) Calculer 4 + 5.'}]};
+  assert.throws(()=>rules.validateGeneration(variant,spec,[source]),/duplicate/);
+  assert.throws(()=>rules.validateGeneration(doc,{...spec,preserve:true},[source]),/structure/);
+  assert.throws(()=>rules.plan({...spec,mode:'unknown'}));
+  assert.equal(rules.validateGeneration(variant,{...spec,mode:'Variante',preserve:true},[source]).title,doc.title);
+});

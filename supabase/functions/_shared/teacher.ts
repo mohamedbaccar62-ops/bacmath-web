@@ -2,7 +2,8 @@ export const formats = ['Devoir de contrôle','Devoir de synthèse','Série','Ex
 export const levels = ['Facile','Moyen','Type Bac','Difficile'] as const;
 export type Exercise = {chapter:string; question:string; answer:string; points:number};
 export type Paper = {title:string; format:string; term:number; minutes:number; exercises:Exercise[]};
-export type Plan = {format:string; term:number; minutes:number; level:string; count:number; instructions:string};
+export const modes=['Variante','Inspiré de mon style','Création originale'] as const;
+export type Plan = {mode?:string; preserve?:boolean;format:string; term:number; minutes:number; level:string; count:number; instructions:string};
 export const maxBytes = 5 * 1024 * 1024;
 export function uuid(value:unknown): value is string {
   return typeof value==='string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
@@ -21,7 +22,9 @@ function metadata(v:Paper|Plan) {
 }
 export function plan(v:Plan):Plan {
   if(!levels.some(x=>x===v?.level)||v.format==='Corrigé') throw Error('invalid');
-  return {...metadata(v),level:v.level,count:number(v.count,8,1),instructions:line(v.instructions,600,true)};
+  const mode=v.mode??modes[1];
+  if(!modes.some(x=>x===mode)) throw Error('invalid');
+  return {...metadata(v),mode,preserve:v.preserve===true,level:v.level,count:number(v.count,8,1),instructions:line(v.instructions,600,true)};
 }
 export function paper(v:Paper):Paper {
   const meta=metadata(v);
@@ -37,8 +40,18 @@ export function validateGeneration(v:Paper,p:Plan,sources:Paper[]) {
   if(doc.exercises.length!==p.count||doc.exercises.some(e=>!e.answer)) throw Error('invalid');
   if(p.format!=='Série' && doc.exercises.reduce((sum,e)=>sum+e.points,0)!==20) throw Error('invalid');
   const key=(s:string)=>s.toLowerCase().replace(/\s/g,'');
+  if(p.preserve) {
+    const template=sources[0];
+    const labels=(s:string)=>Array.from(s.matchAll(/^\s*((?:\d+[.)]\s*)?(?:[a-z]\))|\d+[.)])/gmi),m=>m[1].replace(/\s/g,'').replace(/\./g,')')).join(',');
+    if(!template||template.exercises.length!==doc.exercises.length||template.exercises.some((e,i)=>
+      labels(e.question)!==labels(doc.exercises[i].question))) throw Error('structure');
+  }
+  const shape=(s:string)=>key(s).replace(/[0-9₀-₉⁰¹²³⁴⁵⁶⁷⁸⁹]+/g,'#');
+  const shapes=new Set(sources.flatMap(s=>s.exercises.map(e=>shape(e.question))));
   const seen=new Set(sources.flatMap(s=>s.exercises.map(e=>key(e.question))));
   for(const e of doc.exercises) {
+    if(p.mode!==modes[0]&&shapes.has(shape(e.question))) throw Error('duplicate');
+    shapes.add(shape(e.question));
     if(seen.has(key(e.question))) throw Error('duplicate');
     seen.add(key(e.question));
   }

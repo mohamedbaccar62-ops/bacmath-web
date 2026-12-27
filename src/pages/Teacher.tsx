@@ -8,7 +8,8 @@ import { useProfile } from '@/hooks/useProfile';
 import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/button';
 import Mark from '@/components/Mark';
-import { formats, levels, maxBytes, type Paper, type Plan } from '../../supabase/functions/_shared/teacher.ts';
+import { latex, word } from '@/lib/teacherExport';
+import { modes, formats, levels, maxBytes, type Paper, type Plan } from '../../supabase/functions/_shared/teacher.ts';
 import './teacher.css';
 
 type Row = {
@@ -17,6 +18,7 @@ type Row = {
 };
 const states={review:'À vérifier', processing:'Analyse en cours', failed:'Échec', ready:'Prêt'};
 const errors:Record<string,string>={
+  review:'La vérification mathématique a échoué. Essayez avec moins d’exercices.',
   configuration:'Le service professeur n’est pas encore configuré.',
   size:'Choisissez un PDF de 5 Mo maximum.',duplicate:'Ce fichier est déjà dans votre bibliothèque.',
   busy:'Une analyse est en cours. Patientez avant de réessayer.',limit:'Limite de 100 documents atteinte.',
@@ -24,7 +26,7 @@ const errors:Record<string,string>={
   processing:'Document incomplet ou illisible. Réessayez avec un PDF plus court.',
   invalid:'Vérifiez le titre, les chapitres, les questions et le barème.',
 };
-const initial:Plan={format:formats[0],term:1,minutes:60,level:'Type Bac',count:3,instructions:''};
+const initial:Plan={mode:modes[1],preserve:false,format:formats[0],term:1,minutes:60,level:'Type Bac',count:3,instructions:''};
 
 export default function Teacher() {
   const { user }=useAuth();
@@ -52,6 +54,9 @@ function Library({owner}:{owner:string}) {
     refetchInterval:q=>q.state.data?.some(r=>r.state==='processing')?5000:false
   });
   const rows=library.data??[];
+  const model=selected.length===1?rows.find(r=>r.id===selected[0])?.content:null;
+  const preserve=!!plan.preserve && !!model && model.exercises.length<=8;
+  const count=preserve?model.exercises.length:plan.count;
   const filtered=rows.filter(r=>[r.content?.title,r.content?.format,...(r.content?.exercises.map(e=>e.chapter)??[])]
     .join(' ').toLowerCase().includes(search.toLowerCase()));
   async function run(body:FormData|Record<string,unknown>,label:string) {
@@ -138,12 +143,20 @@ function Library({owner}:{owner:string}) {
           </article>;
         })}
       </section>
-      <form className="self-start rounded-2xl border bg-white p-6 shadow-soft" onSubmit={e=>{e.preventDefault();void run({action:'generate',ids:selected,plan},'Création du sujet et du corrigé…');}}>
-        <h2 className="flex items-center gap-2 text-lg font-bold"><FileText size={19}/>Créer une variante</h2>
+      <form className="self-start rounded-2xl border bg-white p-6 shadow-soft" onSubmit={e=>{e.preventDefault();void run({action:'generate',ids:selected,plan:{...plan,count,preserve}},'Création et vérification mathématique…');}}>
+        <h2 className="flex items-center gap-2 text-lg font-bold"><FileText size={19}/>Créer un document</h2>
         <p className="my-3 text-sm text-slate-600">Cochez 1 à 3 documents vérifiés pour inspirer le nouveau sujet.</p>
+        <label>Mode de création<select value={plan.mode} onChange={e=>configure({...plan,mode:e.target.value})}>
+          {modes.map(x=><option key={x}>{x}</option>)}
+        </select></label>
+        <p className="mt-2 text-xs text-slate-600">{plan.mode===modes[0]?'Même démarche, nouvelles données pour un groupe B.':plan.mode===modes[2]?'Nouvelles situations à partir des thèmes du document.':'Même style pédagogique, raisonnements différents.'}</p>
+        <label><input type="checkbox" className="mr-2 accent-indigo-600" disabled={!model||model.exercises.length>8}
+          checked={preserve} onChange={e=>configure({...plan,preserve:e.target.checked,...(e.target.checked&&model?{format:model.format==='Corrigé'?'Série':model.format,term:model.term,minutes:model.minutes}:{})})}/>
+          Reprendre la structure</label>
+        <p className="mt-1 text-xs text-slate-600">Une source de 8 exercices maximum. Conserve le nombre et la numérotation des questions.</p>
         <Settings value={plan} update={v=>configure({...plan,...v})} generating/>
         <label>Niveau<select value={plan.level} onChange={e=>configure({...plan,level:e.target.value})}>{levels.map(x=><option key={x}>{x}</option>)}</select></label>
-        <label>Exercices<input type="number" min={1} max={8} value={plan.count||''} required onChange={e=>configure({...plan,count:+e.target.value})}/></label>
+        <label>Exercices<input type="number" min={1} max={8} disabled={preserve} value={count||''} required onChange={e=>configure({...plan,count:+e.target.value})}/></label>
         <label>Consignes<textarea rows={3} maxLength={600} placeholder="Groupe B, même difficulté, nouvelles données…" value={plan.instructions} onChange={e=>{setMatches([]);configure({...plan,instructions:e.target.value});}}/></label>
         <Button type="button" className="mt-3 w-full" variant="outline"
           disabled={!plan.instructions.trim()||!rows.some(r=>r.kind==='source'&&r.state==='ready')}
@@ -173,14 +186,32 @@ function Editor({initial,busy,close,save}:{initial:Paper;busy:string;close:()=>v
   const [doc,set]=useState(initial);
   const [answers,show]=useState(false);
   const [heading,rename]=useState('');
+  const [exporting,setExporting]=useState(false);
+  async function download(ext:'pdf'|'tex'|'docx') {
+    setExporting(true);
+    try {
+      let file:Blob;
+      if(ext==='pdf') {
+        const content={...doc,exercises:doc.exercises.map(e=>answers?e:{...e,answer:''})};
+        const {data,error}=await supabase.functions.invoke('teacher',{body:{action:'pdf',answers,heading,content}});
+        if(error||!data?.pdf) throw Error();
+        file=new Blob([Uint8Array.from(atob(data.pdf),s=>s.charCodeAt(0))],{type:'application/pdf'});
+      } else file=ext==='tex'?new Blob([latex(doc,heading,answers)],{type:'text/plain;charset=utf-8'}):word(doc,heading,answers);
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(file);
+      a.download=(answers?'Corrigé - ':'')+doc.title.replace(/[^\p{L}\p{N} ._-]/gu,'-')+'.'+ext;
+      a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+    } catch { toast.error('Export impossible. Vérifiez les champs ou utilisez l’impression.'); }
+    finally { setExporting(false); }
+  }
   const total=doc.exercises.reduce((n,e)=>n+e.points,0);
-  function print(correction:boolean) {
-    show(correction);
+  function print() {
     requestAnimationFrame(()=>requestAnimationFrame(()=>window.print()));
   }
   return <main className="teacher mx-auto max-w-3xl p-5">
     <form className="print:hidden" onSubmit={e=>{e.preventDefault();save(doc);}}>
-      <fieldset disabled={!!busy}>
+      <fieldset disabled={!!busy||exporting}>
         <div className="flex items-center justify-between">
           <Button variant="ghost" type="button" onClick={()=>{if(doc===initial||confirm('Quitter sans enregistrer ?')) close();}}><ArrowLeft/>Bibliothèque</Button>
           <Button>{busy||'Valider et enregistrer'}</Button>
@@ -208,10 +239,17 @@ function Editor({initial,busy,close,save}:{initial:Paper;busy:string;close:()=>v
         })}
         <Button type="button" variant="outline" disabled={doc.exercises.length>=30}
           onClick={()=>set({...doc,exercises:[...doc.exercises,{chapter:'',points:0,question:'',answer:''}]})}><Plus/>Ajouter un exercice</Button>
-        <label>En-tête pour l’impression<input placeholder="Lycée · Professeur · Classe" value={heading} onChange={e=>rename(e.target.value)}/></label>
+        <label>En-tête du document<input maxLength={120} placeholder="Lycée · Professeur · Classe" value={heading} onChange={e=>rename(e.target.value)}/></label>
+        <label>Contenu à exporter<select value={answers?'answer':'question'} onChange={e=>show(e.target.value==='answer')}>
+          <option value="question">Sujet seul</option><option value="answer">Corrigé seul</option>
+        </select></label>
+        <p className="mt-2 text-xs text-slate-600">Le PDF est composé par FormaTeX. Les formules Word sont en texte modifiable.</p>
+        {answers&&doc.exercises.some(e=>!e.answer.trim())&&<p role="alert">Complétez chaque réponse avant l’export du corrigé.</p>}
         <div className="mt-5 flex flex-wrap gap-2">
-          <Button type="button" variant="outline" onClick={()=>print(false)}><Printer/>Sujet</Button>
-          <Button type="button" variant="outline" disabled={doc.exercises.some(x=>!x.answer.trim())} onClick={()=>print(true)}><Printer/>Corrigé</Button>
+          {(['pdf','tex','docx'] as const).map(ext=><Button key={ext} type="button" variant={ext==='pdf'?'default':'outline'}
+            disabled={answers&&doc.exercises.some(e=>!e.answer.trim())} onClick={()=>download(ext)}>
+            {ext==='pdf'?(exporting?'Préparation…':'PDF'):ext==='tex'?'LaTeX':'Word'}</Button>)}
+          <Button type="button" variant="outline" onClick={print} disabled={answers&&doc.exercises.some(e=>!e.answer.trim())}><Printer/>Imprimer</Button>
           <Button className="ml-auto">{busy||'Enregistrer'}</Button>
         </div>
       </fieldset>
