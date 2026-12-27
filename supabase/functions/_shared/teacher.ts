@@ -1,0 +1,72 @@
+export const formats = ['Devoir de contrôle','Devoir de synthèse','Série','Examen blanc','Corrigé'] as const;
+export const levels = ['Facile','Moyen','Type Bac','Difficile'] as const;
+export type Exercise = {chapter:string; question:string; answer:string; points:number};
+export type Paper = {title:string; format:string; term:number; minutes:number; exercises:Exercise[]};
+export type Plan = {format:string; term:number; minutes:number; level:string; count:number; instructions:string};
+export const maxBytes = 5 * 1024 * 1024;
+export function uuid(value:unknown): value is string {
+  return typeof value==='string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
+}
+function line(v:unknown,max:number,optional=false) {
+  if(typeof v!=='string'||v.length>max||(!optional&&!v.trim())) throw Error('invalid');
+  return v.trim();
+}
+function number(v:unknown,max:number,min=0) {
+  if(typeof v!=='number'||!Number.isInteger(v)||v<min||v>max) throw Error('invalid');
+  return v;
+}
+function metadata(v:Paper|Plan) {
+  if(!formats.some(x=>x===v?.format)) throw Error('invalid');
+  return {format:v.format,term:number(v.term,3,1),minutes:number(v.minutes,300)};
+}
+export function plan(v:Plan):Plan {
+  if(!levels.some(x=>x===v?.level)||v.format==='Corrigé') throw Error('invalid');
+  return {...metadata(v),level:v.level,count:number(v.count,8,1),instructions:line(v.instructions,600,true)};
+}
+export function paper(v:Paper):Paper {
+  const meta=metadata(v);
+  if(!Array.isArray(v.exercises)||!v.exercises.length||v.exercises.length>30) throw Error('invalid');
+  const exercises=v.exercises.map(e=>({
+    chapter:line(e?.chapter,120),question:line(e?.question,6000),answer:line(e?.answer,8000,true),
+    points:number(typeof e.points==='number'?e.points*4:NaN,80)/4
+  }));
+  return {...meta,title:line(v.title,160),exercises};
+}
+export function validateGeneration(v:Paper,p:Plan,sources:Paper[]) {
+  const doc=paper(v);
+  if(doc.exercises.length!==p.count||doc.exercises.some(e=>!e.answer)) throw Error('invalid');
+  if(p.format!=='Série' && doc.exercises.reduce((sum,e)=>sum+e.points,0)!==20) throw Error('invalid');
+  const key=(s:string)=>s.toLowerCase().replace(/\s/g,'');
+  const seen=new Set(sources.flatMap(s=>s.exercises.map(e=>key(e.question))));
+  for(const e of doc.exercises) {
+    if(seen.has(key(e.question))) throw Error('duplicate');
+    seen.add(key(e.question));
+  }
+  return {...doc,...metadata(p)};
+}
+
+// Keep the style summary descriptive. Explicit choices in the plan take precedence.
+export function teachingStyle(papers:Paper[]) {
+  const exercises=papers.flatMap(p=>p.exercises);
+  if(!exercises.length) return null;
+  const verbs=['calculer','montrer','déterminer','justifier','déduire','résoudre','étudier','tracer'];
+  const counts=verbs.map(verb=>({verb,count:exercises.filter(e=>e.question.toLowerCase().includes(verb)).length}));
+  const answers=exercises.filter(e=>e.answer.trim());
+  return {
+    documents: papers.length,
+    exercicesParSujet: Math.round(exercises.length/papers.length),
+    verbesFréquents: counts.filter(x=>x.count).sort((a,b)=>b.count-a.count).slice(0,4).map(x=>x.verb),
+    caractèresParCorrigé: answers.length?Math.round(answers.reduce((n,e)=>n+e.answer.length,0)/answers.length):null,
+    barèmes: papers.slice(0,4).map(p=>p.exercises.map(e=>e.points))
+  };
+}
+
+export function normalizeVectors(raw:unknown,expected:number) {
+  if(!Array.isArray(raw)||raw.length!==expected) throw Error('embedding');
+  return raw.map((v:unknown)=>{
+    if(!Array.isArray(v)||v.length!==1024||!v.every(Number.isFinite)) throw Error('embedding');
+    const norm=Math.hypot(...v);
+    if(!Number.isFinite(norm)||!norm) throw Error('embedding');
+    return v.map(n=>n/norm);
+  });
+}

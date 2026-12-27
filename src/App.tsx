@@ -8,6 +8,7 @@ import ProtectedRoute from '@/components/ProtectedRoute';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { fr } from '@/lib/fr';
 
+const Teacher = lazy(() => import('@/pages/Teacher'));
 const Account = lazy(() => import("@/pages/Account"));
 
 export default function App() {
@@ -58,6 +59,7 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+      <Route path="/prof" element={<ProtectedRoute><Suspense fallback={<p className="p-6">{fr.common.loading}</p>}><Teacher /></Suspense></ProtectedRoute>} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

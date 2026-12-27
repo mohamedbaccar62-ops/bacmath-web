@@ -227,6 +227,7 @@ export default function Chat() {
           </h1>
 
           <div className="flex shrink-0 items-center gap-1.5">
+            {role === "prof" && <Button variant="secondary" size="sm" onClick={() => navigate("/prof")}>Espace prof</Button>}
             <CreditsBadge credits={profile?.credits ?? null} loading={profileLoading} />
             <Button
               type="button"
