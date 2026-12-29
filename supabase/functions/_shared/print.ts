@@ -13,6 +13,7 @@ function plain(text:string) {
   return Array.from(text.normalize('NFC'),c=>{
     if(c in escape) return '\\'+escape[c];
     if(c in symbols) return '$\\'+symbols[c]+'$';
+    if(c==='°') return '$^\\circ$';
     if(c==='…') return '...';
     if(c==='•') return '\\textbullet{}';
     if(c==='−') return '-';
@@ -71,26 +72,101 @@ function lines(text:string) {
   }
   return out.join('\\par\n');
 }
-export function latex(doc:Paper,heading:string,answers:boolean) {
+export type PrintTemplate = {
+  school:string; teacher:string; heading:string; logo:string; coefficient:string; layout:'bac'|'classic'|'modern';
+};
+
+export function printTemplate(value:unknown):PrintTemplate {
+  const raw=typeof value==='string'?{heading:value}:value;
+  if(!raw || typeof raw!=='object') throw Error('invalid');
+  const fields=raw as Record<string,unknown>;
+  function field(key:string,max:number) {
+    const s=fields[key]??'';
+    if(typeof s!=='string'||s.length>max) throw Error('invalid');
+    return s.trim();
+  }
+  const logo=field('logo',48000);
+  if(logo && !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(logo)) throw Error('invalid');
+  return {school:field('school',100),teacher:field('teacher',80),heading:field('heading',120),
+    coefficient:field('coefficient',8),layout:fields.layout==='bac'?'bac':fields.layout==='classic'?'classic':'modern',logo};
+}
+
+// Inline JPEG data keeps the downloaded pdfLaTeX file self-contained.
+// Only hex digits enter the PDF image stream, never user-supplied commands.
+function logoTex(uri:string) {
+  if(!uri) return '';
+  const hex=Array.from(atob(uri.split(',')[1]),c=>c.charCodeAt(0).toString(16).padStart(2,'0')).join('');
+  return String.raw`\begin{minipage}[c]{18mm}\leavevmode\hbox to 16mm{\vrule width0pt height16mm%
+\pdfliteral{q 45 0 0 45 0 0 cm BI /W 192 /H 192 /CS /RGB /BPC 8 /F [/AHx /DCT] ID
+${hex.match(/.{1,100}/g)!.join('\n')}> EI Q}\hss}\end{minipage}%`;
+}
+
+export function examHeader(doc:Paper,t:PrintTemplate,answers:boolean) {
+  const [year,...track]=schoolClass(doc.schoolClass).split(' ');
+  const hours=Math.floor(doc.minutes/60), minutes=doc.minutes%60;
+  const duration=hours ? hours+'h'+(minutes?String(minutes).padStart(2,'0'):'') : minutes+' min';
+  const points=doc.exercises.reduce((sum,e)=>sum+e.points,0);
+  return {
+    institution:['République tunisienne',t.school,t.teacher].filter(Boolean),
+    title:((answers?'Corrigé — ':'')+(doc.title.trim()||doc.format)).toUpperCase(),
+    session:t.heading||'Trimestre '+doc.term,
+    rows:[
+      [{label:'Épreuve',value:'Mathématiques'},year==='4e'?{label:'Section',value:track.join(' ')}:{label:'Classe',value:schoolClass(doc.schoolClass)}],
+      [{label:'Durée',value:doc.minutes?duration:'—'},
+       t.coefficient?{label:'Coefficient de l’épreuve',value:t.coefficient}:
+       points?{label:'Barème',value:String(points).replace('.',',')+' pts'}:{label:'Année',value:year}]
+    ]
+  };
+}
+
+function examTex(doc:Paper,t:PrintTemplate,answers:boolean) {
+  const h=examHeader(doc,t,answers);
+  const box=(width:string,content:string)=>String.raw`\fbox{\parbox[c]{\dimexpr${width}mm-2\fboxsep-2\fboxrule\relax}{\centering\rule[-1.4mm]{0pt}{5.9mm}${content}}}`;
+  const row=(left:string,right:string)=>box('52',left)+' & '+box('62',right)+String.raw`\\\hline`;
+  const detail=({label,value}:{label:string;value:string})=>String.raw`{\sffamily\footnotesize ${plain(label)} :} \textbf{${plain(value)}}`;
+  return String.raw`\begingroup
+\setlength{\tabcolsep}{1.3pt}\setlength{\fboxsep}{1.1pt}\setlength{\arrayrulewidth}{0.6pt}
+\setlength{\parskip}{0pt}\small
+\noindent\begin{tabular}{|c|@{}c@{}}\hline
+\fbox{\parbox[c]{50mm}{\centering\footnotesize\bfseries
+${t.logo?logoTex(t.logo)+'\n\\par':''}
+${h.institution.map(x=>plain(x.toUpperCase())).join('\\par\n')}}}
+&\begin{tabular}{c|c|}\hline
+${row('\\bfseries '+plain(h.title),'\\large\\bfseries '+plain(h.session))}
+${h.rows.map(([a,b])=>row(detail(a),detail(b))).join('\n')}
+\end{tabular}\\\hline
+\end{tabular}\par\endgroup\medskip`;
+}
+
+export function latex(doc:Paper,heading:string|PrintTemplate,answers:boolean) {
+  const t=printTemplate(heading);
+  const classic=t.layout!=='modern';
   const section=schoolClass(doc.schoolClass);
   const title=(answers?'Corrigé — ':'')+doc.title;
+  const identity=[t.school,t.teacher,t.heading].filter(Boolean).map(plain).join('\\par\n');
+  const label=section[0]+'\\textsuperscript{'+(section.startsWith('1')?'re':'e')+'} '+plain(section.slice(section.indexOf(' ')+1));
   return String.raw`\documentclass[11pt,a4paper]{article}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
 \usepackage{amsmath,amssymb,xcolor}
 \usepackage[margin=18mm]{geometry}
-\definecolor{ink}{HTML}{18364C}
+\definecolor{ink}{HTML}{${classic?'111111':'18364C'}}
+\definecolor{accent}{HTML}{${classic?'111111':'006F6B'}}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{${answers?'2pt':'4pt'}}
 \setlength{\emergencystretch}{3em}
 \raggedright
 \begin{document}
-{\small\sffamily ${plain(heading)}\hfill ${section[0]}\textsuperscript{${section.startsWith('1')?'re':'e'}} ${plain(section.slice(section.indexOf(' ')+1))}}\par
+${t.layout==='bac'?examTex(doc,t,answers):String.raw`${logoTex(t.logo)}
+\begin{minipage}[c]{\dimexpr\linewidth-${t.logo?'18':'0'}mm\relax}
+${classic?'\\centering':'\\sffamily'}
+${identity?'{\\small '+identity+'}\\par':''}
 {\Large\bfseries\color{ink} ${plain(title)}}\par
-{\small\sffamily ${plain(doc.format)} \quad Trimestre ${doc.term} ${doc.minutes?'\\hfill '+doc.minutes+' min':''}}\par
-\vspace{3pt}{\color{ink}\hrule}\vspace{3pt}
+{\small ${label} \enspace -- \enspace ${plain(doc.format)} \enspace -- \enspace Trimestre ${doc.term}${doc.minutes?' \\enspace -- \\enspace '+doc.minutes+' min':''}}
+\end{minipage}\par
+\vspace{4pt}{\color{accent}\hrule height ${classic?'0.6':'1.5'}pt}\vspace{3pt}`}
 ${doc.exercises.map((e,i)=>String.raw`\medskip
-{\large\bfseries\color{ink} Exercice ${i+1}}${e.points?'\\hfill '+e.points+' pts':''}\par\nopagebreak
+{\large${classic?'':'\\sffamily'}\bfseries\color{accent} Exercice ${i+1}}${e.points?'\\hfill '+e.points+' pts':''}\par\nopagebreak
 ${lines(answers?e.answer:e.question)}\par`).join('\n')}
 \end{document}
 `;

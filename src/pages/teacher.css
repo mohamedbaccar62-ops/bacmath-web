@@ -10,3 +10,53 @@
   body:has(.teacher) { background: white; }
   .teacher { max-width: none; padding: 0; }
 }
+@page teacher-sheet { size: A4; margin: 18mm; }
+@media print {
+  .teacher article { page: teacher-sheet; print-color-adjust: exact; }
+  .teacher article header { break-inside: avoid; }
+}
+
+.teacher .paper-sample, .teacher article { container-type: inline-size; }
+.exam-banner {
+  display: grid;
+  grid-template-columns: 30% 32% 38%;
+  border: 1.5px solid #111;
+  font: 700 2.35cqw/1.09 "Times New Roman", "Liberation Serif", serif;
+  color: #111;
+  text-align: center;
+  padding: .38cqw;
+  outline: 1px solid #111;
+  outline-offset: -.62cqw;
+}
+.exam-banner > div {
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .32cqw;
+  padding: .33cqw;
+  min-height: 3.65cqw;
+  border: 1px solid #111;
+  margin: .34cqw;
+  outline: 1px solid #111;
+  outline-offset: .31cqw;
+  overflow-wrap: anywhere;
+}
+.exam-banner .exam-institution {
+  grid-row: span 3;
+  flex-flow: column;
+  text-transform: uppercase;
+  font-size: 1.95cqw;
+  gap: .65cqw;
+  align-items: stretch;
+}
+.exam-institution strong:first-of-type { white-space: nowrap; font-size: 1.83cqw; letter-spacing: -.02em; }
+.exam-banner img { align-self: center; width: 5.4cqw; height: 5.4cqw; }
+.exam-banner .exam-title { font-size: 2.08cqw; }
+.exam-banner .exam-session { font-size: 2.93cqw; }
+.exam-banner span { white-space: nowrap; font: 400 1.83cqw/1.1 Arial, sans-serif; }
+@container (max-width: 460px) {
+  .exam-banner { border-width: 1px; outline: none; }
+  .exam-banner > div { outline: none; margin: .19cqw; }
+}

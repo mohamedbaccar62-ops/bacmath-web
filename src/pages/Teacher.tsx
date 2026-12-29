@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import Mark from '@/components/Mark';
 import { latex, word } from '@/lib/teacherExport';
 import { classes, defaultClass, classLabel, modes, formats, levels, maxBytes, type Paper, type Plan, type Slot } from '../../supabase/functions/_shared/teacher.ts';
+import { useTemplates, TemplateEditor, PrintablePaper } from './TeacherTemplate';
 import './teacher.css';
 
 type Row = {
@@ -116,7 +117,7 @@ function Library({owner}:{owner:string}) {
     form.append('schoolClass',target);
     void run(form,'Analyse du PDF…');
   }
-  if(draft) return <Editor key={draft.id}
+  if(draft) return <Editor owner={owner} key={draft.id}
     replace={rows.some(r=>r.id===draft.id&&r.kind==='generation')?(content,target,instructions)=>
       run({action:'replace',id:draft.id,content,target,instructions,level:(content.schoolClass??defaultClass).startsWith('4')?'Type Bac':'Moyen'},'Création et vérification de la copie…'):undefined}
     initial={draft.paper} busy={busy} close={()=>edit(null)}
@@ -248,11 +249,12 @@ function Settings({value,update,generating=false}:{value:Meta;update:(v:Partial<
   </>;
 }
 
-function Editor({initial,busy,close,save,replace}:{replace?:(doc:Paper,target:number|'unlocked',instructions:string)=>void;initial:Paper;busy:string;close:()=>void;save:(v:Paper)=>void}) {
+function Editor({initial,busy,close,save,replace,owner}:{owner:string;replace?:(doc:Paper,target:number|'unlocked',instructions:string)=>void;initial:Paper;busy:string;close:()=>void;save:(v:Paper)=>void}) {
   const [doc,set]=useState(initial);
   const bac=(doc.schoolClass??defaultClass).startsWith('4');
   const [answers,show]=useState(false);
-  const [heading,rename]=useState('');
+  const templates=useTemplates(owner);
+  const {name:_name,...template}=templates.current;
   const [exporting,setExporting]=useState(false);
   async function download(ext:'pdf'|'tex'|'docx') {
     setExporting(true);
@@ -260,10 +262,18 @@ function Editor({initial,busy,close,save,replace}:{replace?:(doc:Paper,target:nu
       let file:Blob;
       if(ext==='pdf') {
         const content={...doc,exercises:doc.exercises.map(e=>answers?e:{...e,answer:''})};
-        const {data,error}=await supabase.functions.invoke('teacher',{body:{action:'pdf',answers,heading,content}});
-        if(error||!data?.pdf) throw Error();
+        const {data,error}=await supabase.functions.invoke('teacher',{body:{action:'pdf',answers,template,content}});
+        if(error||!data?.pdf) {
+          const info=await error?.context?.json?.().catch(()=>null);
+          if(info?.error==='compile'||info?.error==='processing'||!error?.context) {
+            toast.info('Compilation indisponible. Choisissez « Enregistrer au format PDF » dans la fenêtre d’impression.');
+            print();
+            return;
+          }
+          throw Error();
+        }
         file=new Blob([Uint8Array.from(atob(data.pdf),s=>s.charCodeAt(0))],{type:'application/pdf'});
-      } else file=ext==='tex'?new Blob([latex(doc,heading,answers)],{type:'text/plain;charset=utf-8'}):word(doc,heading,answers);
+      } else file=ext==='tex'?new Blob([latex(doc,template,answers)],{type:'text/plain;charset=utf-8'}):word(doc,template,answers);
       const a=document.createElement('a');
       a.href=URL.createObjectURL(file);
       a.download=(answers?'Corrigé - ':'')+doc.title.replace(/[^\p{L}\p{N} ._-]/gu,'-')+'.'+ext;
@@ -287,7 +297,7 @@ function Editor({initial,busy,close,save,replace}:{replace?:(doc:Paper,target:nu
   }
   return <main className="teacher mx-auto max-w-3xl p-5">
     <form className="print:hidden" onSubmit={e=>{e.preventDefault();save(doc);}}>
-      <fieldset disabled={!!busy||exporting}>
+      <fieldset disabled={!!busy||exporting||templates.loading}>
         <div className="flex items-center justify-between">
           <Button variant="ghost" type="button" onClick={()=>{if(doc===initial||confirm('Quitter sans enregistrer ?')) close();}}><ArrowLeft/>Bibliothèque</Button>
           <Button>{busy||'Valider et enregistrer'}</Button>
@@ -338,11 +348,11 @@ function Editor({initial,busy,close,save,replace}:{replace?:(doc:Paper,target:nu
         })}
         <Button type="button" variant="outline" disabled={doc.exercises.length>=30}
           onClick={()=>set({...doc,exercises:[...doc.exercises,{chapter:'',points:0,question:'',answer:''}]})}><Plus/>Ajouter un exercice</Button>
-        <label>En-tête du document<input maxLength={120} placeholder="Lycée · Professeur · Classe" value={heading} onChange={e=>rename(e.target.value)}/></label>
+        <TemplateEditor templates={templates} doc={doc} answers={answers}/>
         <label>Contenu à exporter<select value={answers?'answer':'question'} onChange={e=>show(e.target.value==='answer')}>
           <option value="question">Sujet seul</option><option value="answer">Corrigé seul</option>
         </select></label>
-        <p className="mt-2 text-xs text-slate-600">Le PDF est composé par FormaTeX. Les formules Word sont en texte modifiable.</p>
+        <p className="mt-2 text-xs text-slate-600">Le PDF est composé par FormaTeX avec l’en-tête et le logo. Pour garder ces données sur votre appareil, choisissez Imprimer ou Word.</p>
         {answers&&doc.exercises.some(e=>!e.answer.trim())&&<p role="alert">Complétez chaque réponse avant l’export du corrigé.</p>}
         <div className="mt-5 flex flex-wrap gap-2">
           {(['pdf','tex','docx'] as const).map(ext=><Button key={ext} type="button" variant={ext==='pdf'?'default':'outline'}
@@ -353,15 +363,6 @@ function Editor({initial,busy,close,save,replace}:{replace?:(doc:Paper,target:nu
         </div>
       </fieldset>
     </form>
-    <article className="hidden font-serif text-black print:block">
-      <header className="border-b border-black pb-3">{heading}
-        <h1 className="text-center text-xl font-bold">{answers?'Corrigé — ':''}{doc.title}</h1>
-        <p className="text-center">{classLabel(doc.schoolClass)} · Trimestre {doc.term}{doc.minutes?' · '+doc.minutes+' min':''}</p>
-      </header>
-      {doc.exercises.map((e,i)=><section key={i} className="mt-6">
-        <h2 className="mb-2 break-after-avoid font-bold">Exercice {i+1}{e.points?' ('+e.points+' pts)':''}</h2>
-        <p className="whitespace-pre-wrap">{answers?e.answer:e.question}</p>
-      </section>)}
-    </article>
+    <PrintablePaper doc={doc} answers={answers} template={template}/>
   </main>;
 }

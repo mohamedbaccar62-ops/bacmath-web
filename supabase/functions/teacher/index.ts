@@ -51,8 +51,8 @@ Deno.serve(async req=>{
       const answers=input.answers===true;
       if(answers&&doc.exercises.some(e=>!e.answer)) return fail('invalid');
       const heading=typeof input.heading==='string'?input.heading.slice(0,120):'';
-      const tex=latex(doc,heading,answers);
-      if(tex.length>150000) return fail('context');
+      const tex=latex(doc,input.template??heading,answers);
+      if(tex.length>225000) return fail('context');
       const result=await workflow({tex},65000,'-pdf');
       if(typeof result.pdf!=='string'||!result.pdf.startsWith('JVBERi')) return fail('compile',502);
       return reply({pdf:result.pdf});
