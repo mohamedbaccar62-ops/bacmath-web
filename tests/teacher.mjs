@@ -1,3 +1,5 @@
+import {checkOriginality,embeddingText} from '../supabase/functions/_shared/originality.ts';
+import {curriculumFor} from '../supabase/functions/_shared/curriculum.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -30,12 +32,17 @@ test('variants require original questions, solutions, correct counts and total',
 // Run the actual Edge handler with local fakes for Deno, Supabase and n8n.
 const source=readFileSync('supabase/functions/teacher/index.ts','utf8').replace(/^import .*$/gm,'');
 const js=ts.transpile(source,{target:ts.ScriptTarget.ES2022});
-function harness(role='prof', approve=true) {
+function harness(role='prof', approve=true, matches=[], flags=[]) {
   const rows=[],calls=[];
   let handler;
   const db={
     auth:{getUser:()=>({data:{user:{id:'teacher'}}})},
     storage:{from:()=>({upload:()=>({}),createSignedUrl:()=>({data:{signedUrl:'temporary'}})})},
+    rpc(name,args) {
+      assert.equal(name,'teacher_matches');
+      assert.equal(args.p_owner,'teacher');
+      return {abortSignal:()=>({data:matches})};
+    },
     from(table) {
       if(table==='profiles') return {select(){return this},eq(){return this},single:()=>({data:{role}})};
       let filtered=rows,patch;
@@ -43,6 +50,7 @@ function harness(role='prof', approve=true) {
         select(){return this},order(){return this},limit(){return this},
         eq(k,v){filtered=filtered.filter(r=>r[k]===v);return this},
         in(k,v){filtered=filtered.filter(r=>v.includes(r[k]));return this},
+        is(k,v){filtered=filtered.filter(r=>r[k]===v);return this},
         lt(k,v){filtered=filtered.filter(r=>r[k]<v);return this},
         insert(row){filtered=[{...row,id}];rows.push(...filtered);return this},
         update(change){patch=change;return this},
@@ -53,8 +61,15 @@ function harness(role='prof', approve=true) {
     }
   };
   const deno={env:{get:()=> 'https://example.invalid'},serve:f=>{handler=f}};
-  const invoke=async(_,options)=>{calls.push(JSON.parse(options.body));if(calls.at(-1).action==='review') return Response.json({approved:approve});return Response.json(calls.at(-1).action==='embed'?{vectors:[Array(1024).fill(1)]}:doc)};
-  Function('Deno','createClient','fetch',...Object.keys(rules),js)(deno,()=>db,invoke,...Object.values(rules));
+  const invoke=async(_,options)=>{
+    const body=JSON.parse(options.body);
+    calls.push(body);
+    if(body.action==='originality') return Response.json({duplicates:body.pairs.map(()=>flags.shift()??false)});
+    if(body.action==='review') return Response.json({approved:approve});
+    if(body.action==='embed') return Response.json({vectors:body.input.map(()=>Array(1024).fill(1))});
+    return Response.json(doc);
+  };
+  Function('Deno','createClient','fetch','curriculumFor','checkOriginality','embeddingText',...Object.keys(rules),js)(deno,()=>db,invoke,curriculumFor,checkOriginality,embeddingText,...Object.values(rules));
   const send=body=>handler(new Request('https://example.invalid',{method:'POST',headers:{Authorization:'Bearer test'},
     body:body instanceof FormData?body:JSON.stringify(body)}));
   return {send,rows,calls};
@@ -87,8 +102,9 @@ test('upload, review, duplicate detection and private generation',async()=>{
   assert.equal((await send({action:'generate',plan:spec,ids:[id]})).status,200);
   assert.equal(calls[1].action,'embed');
   assert.equal(rows[0].embeddings[0][0],1/32);
-  assert.deepEqual(calls[2],{action:'generate',plan:spec,sources:[content],style:rules.teachingStyle([content]),reason:''});
+  assert.deepEqual(calls[2],{action:'generate',plan:{...spec,curriculum:curriculumFor(spec)},sources:[content],style:rules.teachingStyle([content]),reason:''});
   assert.equal(calls[3].action,'review');
+  assert.deepEqual(calls[3].plan.curriculum,curriculumFor(spec));
   assert.equal(rows[1].state,'review');
 });
 
@@ -148,7 +164,7 @@ test('replacement creates a separately reviewed copy and excludes all other ques
   assert.equal((await send({...req,target:0})).status,400);
   assert.equal((await send({...req,id})).status,404);
   assert.equal((await send(req)).status,200);
-  assert.equal(calls.length,2);
+  assert.deepEqual(calls.map(c=>c.action),['generate','review','embed','embed','originality']);
   assert.ok(!JSON.stringify(calls).includes('Ne pas transmettre'));
   assert.deepEqual(rows[0].content,original);
   assert.equal(rows[1].state,'review');
@@ -178,4 +194,16 @@ test('cross-class sources do not leak into the automatic style profile',async()=
   assert.equal(calls[0].style,null);
   assert.equal(calls[1].draft.schoolClass,target.schoolClass);
   assert.equal(rows[1].content.schoolClass,target.schoolClass);
+});
+
+test('semantic rejection retries once with a duplicate hint, then fails closed',async()=>{
+  for(const twice of [false,true]) {
+    const {rows,calls,send}=harness('prof',true,[{document_id:id,exercise_no:1,score:0.91}],[true,twice]);
+    rows.push({id,owner_id:'teacher',kind:'source',state:'ready',content:{...doc,exercises:[{...exercise,question:'Trouver le terme de rang un.'}]}});
+    const r=await send({action:'generate',ids:[id],plan:spec});
+    assert.deepEqual(calls.filter(c=>c.action==='generate').map(c=>c.reason),['','duplicate']);
+    assert.equal(r.status,twice?502:200);
+    assert.equal(rows.at(-1).state,twice?'failed':'review');
+    if(twice) assert.equal((await r.json()).error,'similar');
+  }
 });

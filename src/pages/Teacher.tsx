@@ -18,6 +18,8 @@ type Row = {
 };
 const states={review:'À vérifier', processing:'Analyse en cours', failed:'Échec', ready:'Prêt'};
 const errors:Record<string,string>={
+  similar:'Les exercices restent trop proches de votre bibliothèque. Changez les consignes ou choisissez Variante pour un groupe B.',
+  originality:'Vérification de l’originalité indisponible. Réessayez dans un instant.',
   review:'La vérification mathématique a échoué. Essayez avec moins d’exercices.',
   configuration:'Le service professeur n’est pas encore configuré.',
   size:'Choisissez un PDF de 5 Mo maximum.',duplicate:'Ce fichier est déjà dans votre bibliothèque.',

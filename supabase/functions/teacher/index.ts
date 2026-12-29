@@ -1,3 +1,5 @@
+import { checkOriginality, embeddingText } from '../_shared/originality.ts';
+import { curriculumFor } from '../_shared/curriculum.ts';
 import { latex } from '../_shared/print.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { schoolClass, classes, maxBytes, replacement, teachingStyle, normalizeVectors, paper, plan, uuid, validateGeneration, type Paper } from '../_shared/teacher.ts';
@@ -40,8 +42,8 @@ Deno.serve(async req=>{
       if(!response.ok) throw Error('workflow');
       return response.json();
     }
-    async function embed(input:string[]) {
-      const output=await workflow({action:'embed',input},25000);
+    async function embed(input:string[],timeout=25000) {
+      const output=await workflow({action:'embed',input},timeout);
       return normalizeVectors(output.vectors,input.length);
     }
     if(action==='pdf') {
@@ -80,7 +82,7 @@ Deno.serve(async req=>{
         const content=paper(input.content);
         let embeddings:number[][]|null=null;
         if(row.kind==='source') {
-          try { embeddings=await embed(content.exercises.map(e=>(e.chapter+' — '+e.question).slice(0,3000))); }
+          try { embeddings=await embed(content.exercises.map(embeddingText)); }
           catch { /* Keep the corrected source usable even if the index provider fails. */ }
         }
         const {error}=await update(id,{content,state:'ready',embeddings}).select('id').single();
@@ -102,18 +104,21 @@ Deno.serve(async req=>{
     let sources:Paper[]=[];
     let hash:string|null=null;
     let file:File|undefined;
+    const archive=generation?await read().in('state',['ready','review']).order('created_at',{ascending:false}).limit(100):null;
+    if(archive?.error) return fail('storage',500);
+    const library=(archive?.data??[]).filter(r=>r.state==='ready'||r.kind==='generation');
     if(change) {
       sources=[change.source];
       if(JSON.stringify(sources).length>40000) return fail('context');
     } else if(generation) {
       const ids=input.ids;
       if(!Array.isArray(ids)||!ids.length||ids.length>3||!ids.every(uuid)) return fail('invalid');
-      const {data}=await read().in('id',ids).eq('state','ready');
-      if(!data||data.length!==ids.length) return fail('missing',404);
+      const data=library.filter(r=>r.state==='ready'&&ids.includes(r.id));
+      if(data.length!==ids.length) return fail('missing',404);
       sources=ids.map((key:string)=>paper(data.find(r=>r.id===key)?.content));
       if(spec?.preserve && (sources.length!==1||sources[0].exercises.length!==spec.count)) return fail('invalid');
-      const {data:examples}=await read().eq('kind','source').eq('state','ready').order('created_at',{ascending:false}).limit(100);
-      style=teachingStyle((examples??[]).filter(r=>schoolClass(r.content?.schoolClass)===schoolClass(spec?.schoolClass))
+      const examples=library.filter(r=>r.kind==='source');
+      style=teachingStyle(examples.filter(r=>schoolClass(r.content?.schoolClass)===schoolClass(spec?.schoolClass))
         .slice(0,12).map(r=>paper(r.content)));
       if(JSON.stringify(sources).length>40000) return fail('context');
     } else if(upload) {
@@ -151,15 +156,30 @@ Deno.serve(async req=>{
       if(spec.slots) {
         spec.instructions='Respecte exactement plan.slots dans l’ordre. Pour chaque exercice, copie chapter et points à l’identique, applique level et rédige un exercice indépendant avec son corrigé. '+spec.instructions;
       }
+      const guidedPlan={...spec,curriculum:curriculumFor(spec)};
       const deadline=Date.now()+122000;
       const remaining=()=>Math.min(75000,Math.max(1,deadline-Date.now()));
+      const unindexed=change?null:await db.from(table).select('id').eq('owner_id',owner)
+        .in('id',input.ids).is('embeddings',null);
+      if(unindexed?.error) throw Error('originality');
+      const extra=sources.flatMap((source,i)=>change||unindexed?.data?.some(r=>r.id===input.ids[i])?source.exercises:[]);
+      const checks={
+        embed:(texts:string[])=>embed(texts,Math.min(15000,remaining())),
+        nearest:async(vector:number[])=>{
+          const {data,error}=await db.rpc('teacher_matches',{p_owner:owner,p_query:vector})
+            .abortSignal(AbortSignal.timeout(Math.min(8000,remaining())));
+          if(error||!data) throw Error('originality');
+          return data;
+        },
+        compare:async(pairs:string[][])=>(await workflow({action:'originality',pairs},Math.min(25000,remaining()))).duplicates
+      };
       let reason='';
       for(let attempt=0;attempt<2&&!content;attempt++) {
         if(remaining()<15000) break;
         try {
-          const output=await workflow({action:'generate',plan:spec,sources,style,reason},remaining());
+          const output=await workflow({action:'generate',plan:guidedPlan,sources,style,reason},remaining());
           const draft=validateGeneration(output,spec,sources);
-          const review=()=>workflow({action:'review',plan:spec,draft},remaining());
+          const review=()=>workflow({action:'review',plan:guidedPlan,draft},remaining());
           const verdict=await review().catch(err=>{
             if(attempt || remaining()<15000) throw err;
             return review();
@@ -167,13 +187,21 @@ Deno.serve(async req=>{
           if(verdict.approved===true) content=draft;
           else if(verdict.corrected) content=validateGeneration(verdict.corrected,spec,sources);
           else reason='math';
-          if(content&&change) content=change.merge(content);
+          if(content) {
+            try { await checkOriginality(content,spec.mode,library,extra,checks); }
+            catch(err) {
+              if(err instanceof Error&&err.message==='duplicate') throw err;
+              throw Error('originality');
+            }
+            if(change) content=change.merge(content);
+          }
         } catch(err) {
           content=undefined;
+          if(err instanceof Error&&err.message==='originality') throw err;
           reason=err instanceof Error&&['duplicate','structure'].includes(err.message)?err.message:'invalid';
         }
       }
-      if(!content) throw Error('review');
+      if(!content) throw Error(reason==='duplicate'?'similar':'review');
     }
     const saved=await update(pending,{content,state:'review'}).eq('state','processing').select('id').single();
     if(saved.error) throw Error('storage');
@@ -181,6 +209,7 @@ Deno.serve(async req=>{
   } catch (err) {
     if(err instanceof Error&&err.message==='configuration') return fail('configuration',503);
     if(pending) await update(pending,{state:'failed'}).eq('state','processing');
+    if(err instanceof Error&&['originality','similar'].includes(err.message)) return fail(err.message,502);
     if(err instanceof Error&&err.message==='review') return fail('review',502);
     return fail(pending?'processing':'invalid',pending?502:400);
   }

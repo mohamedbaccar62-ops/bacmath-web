@@ -1,0 +1,87 @@
+import { defaultClass, type Plan } from './teacher.ts';
+
+// Ministry timetable, September 2024. Repeated topics continue across terms.
+// The final field contains selected guidance from the September 2008 programme.
+type Schedule = [page:number, t1:string, t2:string, t3:string, guidance:string];
+const second:Schedule = [3,
+  'Problèmes du 1er et du 2e degré, polynômes, arithmétique, suites arithmétiques, calcul vectoriel, barycentre, translations',
+  'Suites géométriques, statistique, généralités sur les fonctions, homothéties, rotations, trigonométrie et mesures',
+  'Fonctions de référence, géométrie analytique, droites et plans de l’espace, orthogonalité dans l’espace',
+  'Calcul dans ℝ selon les besoins, notamment simplification, approximation et arrondi (p. 15).'];
+const schedules:Record<string,Schedule> = {
+  '1re Tronc commun':[1,
+    'Activités numériques I et II, activités algébriques, angles, Thalès et sa réciproque, rapports trigonométriques d’un angle aigu et relations métriques dans le triangle rectangle',
+    'Fonctions linéaires et affines, équations et inéquations du premier degré à une inconnue, vecteurs et translations, somme de vecteurs et colinéarité',
+    'Systèmes de deux équations à deux inconnues, exploitation de l’information, repères, quart de tour, sections planes d’un solide',
+    'En calcul numérique, travailler notamment la décomposition en facteurs premiers, le PGCD et le PPCM (p. 6).'],
+  '2e Sciences':second,
+  '2e Technologies de l’informatique':second,
+  '2e Économie et services':[4,
+    'Pourcentages, proportions, suites arithmétiques, problèmes du premier degré à une inconnue réelle',
+    'Suites géométriques, statistique et dénombrement, problèmes du premier degré à deux ou trois inconnues réelles',
+    'Statistique et dénombrement, problèmes du second degré, exemples de fonctions de référence',
+    'En calcul numérique, mobiliser notamment valeurs approchées et arrondis (p. 24).'],
+  '3e Mathématiques':[7,
+    'Généralités sur les fonctions, continuité, limites et comportement asymptotique, nombre dérivé, produit scalaire dans le plan, angles orientés, trigonométrie, rotation',
+    'Fonction dérivée, études de fonctions, suites réelles et limites, nombres complexes, dénombrement, divisibilité dans ℕ',
+    'Fonctions trigonométriques, probabilités, statistique, nombres premiers, vecteurs de l’espace, produits scalaire et vectoriel, équations de droites, plans et sphères',
+    'Traiter les lignes de niveau uniquement sur des exemples (p. 39).'],
+  '3e Sciences expérimentales':[8,
+    'Généralités sur les fonctions, continuité, limites et comportement asymptotique, produit scalaire dans le plan, angles orientés, trigonométrie, nombres complexes',
+    'Nombre dérivé, fonction dérivée, études de fonctions, vecteurs et produit scalaire dans l’espace, équations de droites et de plans',
+    'Fonctions trigonométriques, suites réelles et limites, dénombrement, probabilités, statistique',
+    'Traiter les lignes de niveau uniquement sur des exemples (p. 46).'],
+  '3e Sciences techniques':[9,
+    'Généralités sur les fonctions, notion de limite, continuité, dérivabilité et fonctions dérivées, angles orientés, formules, équations et inéquations trigonométriques, produit scalaire dans le plan',
+    'Études de fonctions, fonctions circulaires, nombres complexes, vecteurs, droites et plans de l’espace',
+    'Suites réelles, dénombrement, probabilités, statistique, produits scalaire, vectoriel et mixte dans l’espace',
+    'Limites intuitives et graphiques, sans définition formelle. Recherche d’asymptotes obliques hors programme (p. 50–51).'],
+  '3e Sciences de l’informatique':[10,
+    'Suites réelles, généralités sur les fonctions, limites et continuité, branches infinies, trigonométrie, produit scalaire dans le plan, systèmes d’équations linéaires',
+    'Dérivabilité, fonctions dérivées, étude de fonctions 1, logique, arithmétique',
+    'Étude de fonctions 2, systèmes de numération, dénombrement, probabilités',
+    'Limites intuitives et graphiques (p. 56). Pour les bases de numération étudiées, se restreindre à 2, 8 et 16 (p. 59).'],
+  '3e Économie et gestion':[11,
+    'Généralités sur les fonctions, limites et continuité, extension des limites et branches infinies, statistique, suites réelles',
+    'Dérivation, études de fonctions, dénombrement, probabilités, théorie des graphes',
+    'Études de fonctions, fonctions trigonométriques, théorie des graphes, systèmes d’équations linéaires',
+    'Limites intuitives et graphiques (p. 62). Systèmes de 1 à 4 lignes et 1 à 3 colonnes (p. 65).'],
+  '4e Mathématiques':[14,
+    'Continuité et limites, suites réelles, dérivabilité, fonctions réciproques, primitives, nombres complexes, isométries du plan, déplacements et antidéplacements',
+    'Intégrales, fonctions logarithmes et exponentielles, similitudes, géométrie dans l’espace, coniques, divisibilité dans ℤ',
+    'Fonctions exponentielles, équations différentielles, identité de Bézout, statistique, probabilités',
+    'Équations complexes réductibles à des équations de degré au plus 2 (p. 74).'],
+  '4e Sciences expérimentales':[15,
+    'Continuité et limites, suites réelles, dérivabilité, fonctions réciproques, nombres complexes, équations à coefficients complexes, produits scalaire et vectoriel dans l’espace',
+    'Études de fonctions, primitives, intégrales, fonctions logarithmes et exponentielles, équations de droites, plans et sphères, probabilité sur un ensemble fini',
+    'Fonctions exponentielles, équations différentielles, variables aléatoires, statistique',
+    'Équations complexes réductibles à des équations de degré au plus 2 (p. 82).'],
+  '4e Sciences techniques':[16,
+    'Limites et continuité, dérivabilité, fonction continue strictement monotone, études de fonctions, nombres complexes, équations à coefficients complexes, droites et plans de l’espace',
+    'Primitives, fonctions logarithmes et exponentielles, intégrales, produits scalaire, vectoriel et mixte dans l’espace, probabilité sur un ensemble fini',
+    'Intégrales, suites réelles, variables aléatoires, statistiques',
+    'Admettre le théorème des valeurs intermédiaires et utiliser la dichotomie pour approcher une solution de f(x)=k (p. 86).'],
+  '4e Sciences de l’informatique':[17,
+    'Suites réelles, limites de fonctions, continuité, dérivation, primitives, nombres complexes, arithmétique',
+    'Études de fonctions, fonctions logarithmes et exponentielles, systèmes d’équations linéaires, séries statistiques à deux caractères',
+    'Fonctions exponentielles, probabilités, calcul intégral',
+    'Admettre le théorème des valeurs intermédiaires et utiliser la dichotomie pour approcher une solution de f(x)=k (p. 92).'],
+  '4e Économie et gestion':[18,
+    'Limites et continuité, dérivation, primitives, études de fonctions, matrices et systèmes, statistique',
+    'Fonctions logarithmes et exponentielles, intégrale d’une fonction continue, statistique, probabilités, graphes',
+    'Intégrale d’une fonction continue, graphes, suites réelles',
+    'Définir exp comme réciproque de ln et a^x = exp(x ln a) pour a > 0. Pour F primitive de f continue, utiliser F(b) − F(a) (p. 100).'],
+};
+
+export function curriculumFor({schoolClass=defaultClass,term}:Pick<Plan,'schoolClass'|'term'>) {
+  const row=schedules[schoolClass];
+  if(!row || ![1,2,3].includes(term)) return undefined;
+  return {
+    source:'Répartition tunisienne 2024–25, p. '+row[0],
+    trimestre:term,
+    chapitres:row[term],
+    acquisPossibles:row.slice(1,term),
+    programme2008:row[4],
+    consigne:'Pour la rédaction et la relecture, cible les chapitres du trimestre. Les acquis antérieurs peuvent servir de prérequis ou de révision. Respecte la progression indiquée explicitement par le professeur. Sinon, évite les notions ultérieures, y compris dans les corrigés. Les indications de 2008 précisent les méthodes et ne fixent pas le trimestre.'
+  };
+}
