@@ -11,6 +11,8 @@ import Mark from '@/components/Mark';
 import { latex, word } from '@/lib/teacherExport';
 import { classes, defaultClass, classLabel, modes, formats, levels, maxBytes, type Paper, type Plan, type Slot } from '../../supabase/functions/_shared/teacher.ts';
 import { useTemplates, TemplateEditor, PrintablePaper } from './TeacherTemplate';
+import { estimatePaper, timeBudget } from '@/lib/teacherEstimate';
+import { EstimatePanel } from './TeacherEstimate';
 import './teacher.css';
 
 type Row = {
@@ -69,6 +71,7 @@ function Library({owner}:{owner:string}) {
       points:plan.format==='Série'?(example?.points??0):Math.floor(20/count)+(i<20%count?1:0),...edits[i]};
   });
   const total=slots.reduce((sum,e)=>sum+e.points,0);
+  const budget=timeBudget(slots,plan.minutes);
   const invalidMarks=custom&&plan.format!=='Série'&&(total!==20||slots.some(e=>!e.points));
   const target=plan.schoolClass??defaultClass;
   const availableLevels=target.startsWith('4')?levels:levels.filter(x=>x!=='Type Bac');
@@ -200,7 +203,9 @@ function Library({owner}:{owner:string}) {
               updateSlots(prev=>{const next=[...prev];next[i]={...next[i],...patch};return next;});
             }
             return <fieldset key={i} className="mb-4 border-b pb-4">
-              <legend className="text-sm font-bold">Exercice {i+1}</legend>
+              <legend className="text-sm font-bold">Exercice {i+1}
+                {plan.minutes>0&&!invalidMarks&&<span className="font-normal text-slate-600"> · {budget[i]} min prévues</span>}
+              </legend>
               <input required maxLength={120} aria-label={'Chapitre '+(i+1)} placeholder="Chapitre" value={slot.chapter}
                 onChange={e=>adjust({chapter:e.target.value})}/>
               <div className="grid grid-cols-[1fr_78px] gap-2">
@@ -212,6 +217,7 @@ function Library({owner}:{owner:string}) {
               </div>
             </fieldset>;
           })}
+          {plan.minutes>0&&!invalidMarks&&<p className="mb-2 text-xs text-slate-600">Temps réparti selon les niveaux visés et le barème disponible. Les énoncés seront évalués après génération.</p>}
           <p role="status" className={invalidMarks?'text-sm text-red-700':'text-sm font-bold'}>
             Total · {total} pts {invalidMarks?'— ajustez le barème sur 20.':''}
           </p>
@@ -284,6 +290,7 @@ function Editor({initial,busy,close,save,replace,owner}:{owner:string;replace?:(
   }
   const [instructions,setInstructions]=useState('');
   const unlocked=doc.exercises.filter(e=>!e.locked).length;
+  const estimate=estimatePaper(doc.exercises,bac);
   const total=doc.exercises.reduce((n,e)=>n+e.points,0);
   function regenerate(target:number|'unlocked') {
     if(!replace) return;
@@ -307,6 +314,8 @@ function Editor({initial,busy,close,save,replace,owner}:{owner:string;replace?:(
         <label>Titre<input required maxLength={160} value={doc.title} onChange={e=>set({...doc,title:e.target.value})}/></label>
         <Settings value={doc} update={v=>set({...doc,...v,exercises:v.schoolClass&&!v.schoolClass.startsWith('4')?
           doc.exercises.map(e=>e.level==='Type Bac'?{...e,level:'Moyen'}:e):doc.exercises})}/>
+        {doc.format!=='Corrigé'&&<EstimatePanel estimate={estimate} minutes={doc.minutes}
+          apply={()=>set({...doc,minutes:estimate.suggested})}/>}
         <div className="mt-6 flex justify-between font-bold"><h2>Exercices</h2><span>Total · {total} pts</span></div>
         {replace&&<div className="mt-4 rounded-xl bg-indigo-50 p-4 text-sm">
           <strong>Préparer une autre version</strong>
@@ -320,6 +329,7 @@ function Editor({initial,busy,close,save,replace,owner}:{owner:string;replace?:(
           {busy&&<p role="status" className="mt-2">{busy}</p>}
         </div>}
         {doc.exercises.map((item,i)=>{
+          const effort=estimate.items[i];
           function change(key:keyof typeof item,value:string|number|boolean) {
             set({...doc,exercises:doc.exercises.map((x,j)=>i===j?{...x,[key]:value}:x)});
           }
@@ -330,6 +340,10 @@ function Editor({initial,busy,close,save,replace,owner}:{owner:string;replace?:(
               </Button>}
               <Button type="button" variant="ghost" size="icon" aria-label="Retirer cet exercice" disabled={item.locked||doc.exercises.length===1}
                 onClick={()=>set({...doc,exercises:doc.exercises.filter((_,j)=>i!==j)})}><Trash2/></Button></div>
+            {effort&&doc.format!=='Corrigé'&&<p className="mt-1 text-sm text-slate-600">
+              Estimation · {effort.minutes} min · {effort.level} · {effort.steps} étape{effort.steps>1?'s':''}
+              {effort.proofs>0&&(' · '+effort.proofs+' justification'+(effort.proofs>1?'s':''))}
+            </p>}
             <fieldset disabled={item.locked}>
             <div className="grid grid-cols-[1fr_90px] gap-4">
               <label>Chapitre<input required maxLength={120} value={item.chapter} onChange={e=>change('chapter',e.target.value)}/></label>
