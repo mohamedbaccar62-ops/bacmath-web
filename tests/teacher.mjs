@@ -1,3 +1,4 @@
+import * as photo from '../supabase/functions/_shared/photoPages.ts';
 import {checkOriginality,embeddingText} from '../supabase/functions/_shared/originality.ts';
 import {curriculumFor} from '../supabase/functions/_shared/curriculum.ts';
 import test from 'node:test';
@@ -32,7 +33,7 @@ test('variants require original questions, solutions, correct counts and total',
 // Run the actual Edge handler with local fakes for Deno, Supabase and n8n.
 const source=readFileSync('supabase/functions/teacher/index.ts','utf8').replace(/^import .*$/gm,'');
 const js=ts.transpile(source,{target:ts.ScriptTarget.ES2022});
-function harness(role='prof', approve=true, matches=[], flags=[]) {
+function harness(role='prof', approve=true, matches=[], flags=[], secondPass=true) {
   const rows=[],calls=[];
   let handler;
   const db={
@@ -64,12 +65,16 @@ function harness(role='prof', approve=true, matches=[], flags=[]) {
   const invoke=async(_,options)=>{
     const body=JSON.parse(options.body);
     calls.push(body);
+    if(body.action==='photoCheck'&&!secondPass) throw Error('timeout');
+    if(['photo','photoCheck'].includes(body.action)) return Response.json({...doc,schoolClass:body.action==='photo'?'2e Sciences':'3e Mathématiques',exercises:[
+      {...exercise,question:'Calculer ⟦u₀ ou u₁⟧.',answer:'',page:1,zone:[5,10,90,75]}
+    ]});
     if(body.action==='originality') return Response.json({duplicates:body.pairs.map(()=>flags.shift()??false)});
     if(body.action==='review') return Response.json({approved:approve});
     if(body.action==='embed') return Response.json({vectors:body.input.map(()=>Array(1024).fill(1))});
     return Response.json(doc);
   };
-  Function('Deno','createClient','fetch','curriculumFor','checkOriginality','embeddingText',...Object.keys(rules),js)(deno,()=>db,invoke,curriculumFor,checkOriginality,embeddingText,...Object.values(rules));
+  Function('Deno','createClient','fetch','curriculumFor','checkOriginality','embeddingText',...Object.keys(photo),...Object.keys(rules),js)(deno,()=>db,invoke,curriculumFor,checkOriginality,embeddingText,...Object.values(photo),...Object.values(rules));
   const send=body=>handler(new Request('https://example.invalid',{method:'POST',headers:{Authorization:'Bearer test'},
     body:body instanceof FormData?body:JSON.stringify(body)}));
   return {send,rows,calls};
@@ -205,5 +210,30 @@ test('semantic rejection retries once with a duplicate hint, then fails closed',
     assert.equal(r.status,twice?502:200);
     assert.equal(rows.at(-1).state,twice?'failed':'review');
     if(twice) assert.equal((await r.json()).error,'similar');
+  }
+});
+
+test('photo review requires explicit confirmation, handles second-pass failure and preserves the question when solving',async()=>{
+  for(const second of [false,true]){
+    const {send,rows,calls}=harness('prof',true,[],[],second);
+    const form=new FormData();
+    form.set('file',photo.scanPdf([{image:new Blob([Uint8Array.of(255,216,255,217)]),kind:'Sujet',width:500,height:800}]),'photos.pdf');
+    assert.equal((await send(form)).status,200);
+    assert.deepEqual(calls.map(c=>c.action),['photo','photoCheck']);
+    assert.equal(rows[0].state,'review');
+    assert.equal(rows[0].content.scan.verified,second);
+    assert.equal(rows[0].content.schoolClass,rules.defaultClass);
+    const content=structuredClone(rows[0].content);
+    const save={action:'save',id,content};
+    assert.equal((await send({...save,confirmed:true})).status,400);
+    content.exercises[0].question='Calculer le terme de rang 1.';
+    assert.equal((await send(save)).status,400);
+    const result=await send({...save,action:'photoAnswers',confirmed:true});
+    assert.deepEqual((await result.json()).answers,[exercise.answer]);
+    assert.equal(calls.at(-1).draft.exercises[0].question,content.exercises[0].question);
+    assert.equal(rows[0].state,'review');
+    assert.equal((await send({...save,confirmed:true})).status,200);
+    assert.equal(rows[0].state,'ready');
+    assert.equal(rows[0].content.scan.count,1);
   }
 });

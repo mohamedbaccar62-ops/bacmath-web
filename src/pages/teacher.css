@@ -1,7 +1,7 @@
 .teacher .upload {
   background: linear-gradient(100deg,#eef2ff 55%,transparent), repeating-linear-gradient(#6366f116 0 1px,transparent 1px 18px),repeating-linear-gradient(90deg,#6366f116 0 1px,transparent 1px 18px);
 }
-.teacher label:not(.upload) { @apply mt-4 block text-sm font-semibold; }
+.teacher label:not(.upload,.scan-action) { @apply mt-4 block text-sm font-semibold; }
 .teacher :is(input:not([type=checkbox],[type=file]),textarea,select) {
   @apply mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal leading-6 outline-none focus:border-primary focus:ring-2 focus:ring-indigo-100;
 }
@@ -60,3 +60,4 @@
   .exam-banner { border-width: 1px; outline: none; }
   .exam-banner > div { outline: none; margin: .19cqw; }
 }
+.scan-canvas canvas { display:block; width:100%; height:auto; }

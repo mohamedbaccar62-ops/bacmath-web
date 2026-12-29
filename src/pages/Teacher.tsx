@@ -13,6 +13,9 @@ import { classes, defaultClass, classLabel, modes, formats, levels, maxBytes, ty
 import { useTemplates, TemplateEditor, PrintablePaper } from './TeacherTemplate';
 import { estimatePaper, timeBudget } from '@/lib/teacherEstimate';
 import { EstimatePanel } from './TeacherEstimate';
+import { TeacherPhotos } from './TeacherPhotos';
+import { PhotoReview, Reading } from './PhotoReview';
+import { uncertain } from '../../supabase/functions/_shared/photoPages.ts';
 import './teacher.css';
 
 type Row = {
@@ -21,14 +24,15 @@ type Row = {
 };
 const states={review:'À vérifier', processing:'Analyse en cours', failed:'Échec', ready:'Prêt'};
 const errors:Record<string,string>={
+  uncertain:'Remplacez les passages incertains et confirmez la lecture des photos.',
   similar:'Les exercices restent trop proches de votre bibliothèque. Changez les consignes ou choisissez Variante pour un groupe B.',
   originality:'Vérification de l’originalité indisponible. Réessayez dans un instant.',
   review:'La vérification mathématique a échoué. Essayez avec moins d’exercices.',
   configuration:'Le service professeur n’est pas encore configuré.',
-  size:'Choisissez un PDF de 5 Mo maximum.',duplicate:'Ce fichier est déjà dans votre bibliothèque.',
+  size:'Choisissez un PDF ou des photos de 5 Mo maximum au total.',duplicate:'Ce fichier est déjà dans votre bibliothèque.',
   busy:'Une analyse est en cours. Patientez avant de réessayer.',limit:'Limite de 100 documents atteinte.',
   context:'Sélection trop longue. Choisissez moins de documents.',
-  processing:'Document incomplet ou illisible. Réessayez avec un PDF plus court.',
+  processing:'Document incomplet ou illisible. Réessayez avec moins de pages ou une photo plus nette.',
   invalid:'Vérifiez le titre, les chapitres, les questions et le barème.',
 };
 const initial:Plan={schoolClass:defaultClass,mode:modes[1],preserve:false,format:formats[0],term:1,minutes:60,level:'Type Bac',count:3,instructions:''};
@@ -97,10 +101,16 @@ function Library({owner}:{owner:string}) {
       }
       if(data.url) { window.location.assign(data.url); return; }
       if(!(body instanceof FormData)&&body.action==='save') {
+        if(draft?.paper.scan) {
+          select([draft.id]);
+          const schoolClass=draft.paper.schoolClass??target;
+          configure({...plan,schoolClass,level:!schoolClass.startsWith('4')&&plan.level==='Type Bac'?'Moyen':plan.level});
+          setSearch('');
+        }
         edit(null);
         setMatches([]);
         if(data.indexed===false) toast.warning('Document enregistré sans indexation. Enregistrez à nouveau pour relancer l’indexation.');
-        else toast.success('Document enregistré.');
+        else toast.success(draft?.paper.scan?'Document enregistré et sélectionné pour la création.':'Document enregistré.');
       } else if(!(body instanceof FormData)&&body.action==='delete') {
         select(selected.filter(x=>x!==body.id));
         setMatches(matches.filter(m=>m.document_id!==body.id));
@@ -118,13 +128,13 @@ function Library({owner}:{owner:string}) {
     const form=new FormData();
     form.append('file',file);
     form.append('schoolClass',target);
-    void run(form,'Analyse du PDF…');
+    void run(form,file.name==='photos.pdf'?'Lecture et vérification des photos…':'Analyse du PDF…');
   }
-  if(draft) return <Editor owner={owner} key={draft.id}
+  if(draft) return <Editor id={draft.id} owner={owner} key={draft.id}
     replace={rows.some(r=>r.id===draft.id&&r.kind==='generation')?(content,target,instructions)=>
       run({action:'replace',id:draft.id,content,target,instructions,level:(content.schoolClass??defaultClass).startsWith('4')?'Type Bac':'Moyen'},'Création et vérification de la copie…'):undefined}
     initial={draft.paper} busy={busy} close={()=>edit(null)}
-    save={content=>run({action:'save',id:draft.id,content},'Enregistrement…')}/>;
+    save={(content,confirmed)=>run({action:'save',id:draft.id,content,confirmed},'Enregistrement…')}/>;
   return <main className="teacher mx-auto max-w-6xl px-5 pb-16 sm:px-10">
     <header className="flex items-center justify-between border-b py-5">
       <div className="flex items-center gap-3 font-bold"><Mark/>BacMath Prof</div>
@@ -137,16 +147,18 @@ function Library({owner}:{owner:string}) {
         configure({...plan,schoolClass,level:!schoolClass.startsWith('4')&&plan.level==='Type Bac'?'Moyen':plan.level});
         updateSlots([]);select([]);setMatches([]);
       }}><ClassOptions/></select></label>
-      <p className="pb-2 text-sm text-slate-600">Cette classe guide la création et sert de référence si le PDF ne précise pas de classe.</p>
+      <p className="pb-2 text-sm text-slate-600">Cette classe guide la création et sert de référence si le document ne précise pas de classe.</p>
     </div>
     {busy&&<p role="status" className="mb-4 flex items-center gap-2 text-primary"><LoaderCircle className="animate-spin"/>{busy}</p>}
     <fieldset disabled={!!busy} className="grid min-w-0 gap-8 lg:grid-cols-[1fr_340px]">
       <section className="min-w-0">
+        <TeacherPhotos submit={upload}/>
+        <p className="mb-3 text-xs text-slate-600">Jusqu’à 4 photos par document. Vous pouvez masquer les noms en recadrant chaque page avant l’envoi.</p>
         <label className="upload flex cursor-pointer items-center gap-4 rounded-2xl border border-dashed border-indigo-300 p-6 focus-within:ring-2"
           onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();upload(e.dataTransfer.files[0]);}}>
           <Upload className="text-primary"/>
-          <span><strong>Importer un devoir ou une série</strong>
-            <small className="mt-1 block text-slate-600">PDF numérique · 5 Mo maximum</small></span>
+          <span><strong>Importer un PDF</strong>
+            <small className="mt-1 block text-slate-600">5 Mo maximum · 4 photos ou 1 PDF</small></span>
           <input className="sr-only" type="file" accept="application/pdf" onChange={e=>{upload(e.target.files?.[0]);e.target.value='';}}/>
         </label>
         <p className="my-3 text-xs leading-5 text-slate-600">Accès privé. L’analyse par IA transmet le document à OpenRouter et à ses prestataires. Retirez les données des élèves avant l’envoi.</p>
@@ -255,13 +267,33 @@ function Settings({value,update,generating=false}:{value:Meta;update:(v:Partial<
   </>;
 }
 
-function Editor({initial,busy,close,save,replace,owner}:{owner:string;replace?:(doc:Paper,target:number|'unlocked',instructions:string)=>void;initial:Paper;busy:string;close:()=>void;save:(v:Paper)=>void}) {
-  const [doc,set]=useState(initial);
+function Editor({initial,busy,close,save,replace,owner,id}:{id:string;owner:string;replace?:(doc:Paper,target:number|'unlocked',instructions:string)=>void;initial:Paper;busy:string;close:()=>void;save:(v:Paper,confirmed:boolean)=>void}) {
+  const [doc,setDoc]=useState(initial);
+  const [confirmed,confirmScan]=useState(false);
+  function set(next:Paper) {
+    if(next.exercises!==doc.exercises) confirmScan(false);
+    setDoc(next);
+  }
+  const unresolved=!!initial.scan&&doc.exercises.some(e=>uncertain.test(e.question)||uncertain.test(e.answer));
+  const needsReview=!!initial.scan&&(!confirmed||unresolved);
   const bac=(doc.schoolClass??defaultClass).startsWith('4');
   const [answers,show]=useState(false);
   const templates=useTemplates(owner);
   const {name:_name,...template}=templates.current;
   const [exporting,setExporting]=useState(false);
+  const [solving,setSolving]=useState(false);
+  const missing=doc.exercises.filter(e=>!e.answer.trim()).length;
+  async function solveMissing() {
+    setSolving(true);
+    try {
+      const {data,error}=await supabase.functions.invoke('teacher',{body:{action:'photoAnswers',id,confirmed,content:doc}});
+      if(error||data?.answers?.length!==missing)throw Error();
+      let i=0;
+      set({...doc,exercises:doc.exercises.map(e=>e.answer.trim()?e:{...e,answer:data.answers[i++]})});
+      toast.success('Corrigés proposés par IA. Relisez-les avant de confirmer.');
+    } catch {toast.error('Corrigé indisponible. Vérifiez les données et les figures.');}
+    finally {setSolving(false);}
+  }
   async function download(ext:'pdf'|'tex'|'docx') {
     setExporting(true);
     try {
@@ -303,14 +335,16 @@ function Editor({initial,busy,close,save,replace,owner}:{owner:string;replace?:(
     requestAnimationFrame(()=>requestAnimationFrame(()=>window.print()));
   }
   return <main className="teacher mx-auto max-w-3xl p-5">
-    <form className="print:hidden" onSubmit={e=>{e.preventDefault();save(doc);}}>
-      <fieldset disabled={!!busy||exporting||templates.loading}>
+    <form className="print:hidden" onSubmit={e=>{e.preventDefault();if(!needsReview)save(doc,confirmed);}}>
+      <fieldset disabled={!!busy||exporting||templates.loading||solving}>
         <div className="flex items-center justify-between">
           <Button variant="ghost" type="button" onClick={()=>{if(doc===initial||confirm('Quitter sans enregistrer ?')) close();}}><ArrowLeft/>Bibliothèque</Button>
-          <Button>{busy||'Valider et enregistrer'}</Button>
+          <Button disabled={needsReview}>{busy||'Valider et enregistrer'}</Button>
         </div>
         <h1 className="mb-2 mt-6 text-2xl font-bold">Vérifier le document</h1>
         <p className="text-sm text-slate-600">Relisez les formules, les données et le corrigé avant de distribuer ce document.</p>
+        {doc.scan&&<PhotoReview scan={doc.scan} id={id} exercises={doc.exercises}
+          change={(i,key,value)=>set({...doc,exercises:doc.exercises.map((e,j)=>i===j?{...e,[key]:value}:e)})}/>}
         <label>Titre<input required maxLength={160} value={doc.title} onChange={e=>set({...doc,title:e.target.value})}/></label>
         <Settings value={doc} update={v=>set({...doc,...v,exercises:v.schoolClass&&!v.schoolClass.startsWith('4')?
           doc.exercises.map(e=>e.level==='Type Bac'?{...e,level:'Moyen'}:e):doc.exercises})}/>
@@ -339,7 +373,7 @@ function Editor({initial,busy,close,save,replace,owner}:{owner:string;replace?:(
                 {item.locked?<Lock/>:<LockOpen/>}{item.locked?'Verrouillé':'Verrouiller'}
               </Button>}
               <Button type="button" variant="ghost" size="icon" aria-label="Retirer cet exercice" disabled={item.locked||doc.exercises.length===1}
-                onClick={()=>set({...doc,exercises:doc.exercises.filter((_,j)=>i!==j)})}><Trash2/></Button></div>
+                onClick={()=>set({...doc,scan:doc.scan&&{...doc.scan,locations:doc.scan.locations.filter((_,j)=>i!==j)},exercises:doc.exercises.filter((_,j)=>i!==j)})}><Trash2/></Button></div>
             {effort&&doc.format!=='Corrigé'&&<p className="mt-1 text-sm text-slate-600">
               Estimation · {effort.minutes} min · {effort.level} · {effort.steps} étape{effort.steps>1?'s':''}
               {effort.proofs>0&&(' · '+effort.proofs+' justification'+(effort.proofs>1?'s':''))}
@@ -349,7 +383,12 @@ function Editor({initial,busy,close,save,replace,owner}:{owner:string;replace?:(
               <label>Chapitre<input required maxLength={120} value={item.chapter} onChange={e=>change('chapter',e.target.value)}/></label>
               <label>Points<input type="number" min={0} max={20} step={0.25} value={item.points} onChange={e=>change('points',+e.target.value)}/></label>
             </div>
-            <label>Énoncé<textarea required rows={6} maxLength={6000} value={item.question} onChange={e=>change('question',e.target.value)}/></label>
+            {initial.scan&&<div className="mt-3 break-words rounded-lg bg-slate-50 px-3">
+              <Reading text={item.question}/>
+              {item.answer&&<Reading text={item.answer}/>}
+              <a href="#photos" className="text-xs text-primary underline">Revoir les photos</a>
+            </div>}
+            <label>Énoncé<textarea id={'question-'+i} required rows={6} maxLength={6000} value={item.question} onChange={e=>change('question',e.target.value)}/></label>
             <label>Corrigé<textarea rows={5} maxLength={8000} value={item.answer} onChange={e=>change('answer',e.target.value)}/></label>
             {replace&&<div className="mt-3 flex flex-wrap items-end gap-3">
               <label className="flex-1">Niveau visé<select value={item.level??(bac?'Type Bac':'Moyen')} onChange={e=>change('level',e.target.value)}>
@@ -362,6 +401,16 @@ function Editor({initial,busy,close,save,replace,owner}:{owner:string;replace?:(
         })}
         <Button type="button" variant="outline" disabled={doc.exercises.length>=30}
           onClick={()=>set({...doc,exercises:[...doc.exercises,{chapter:'',points:0,question:'',answer:''}]})}><Plus/>Ajouter un exercice</Button>
+        {initial.scan&&<div className="my-4 border-t">
+          {unresolved&&<p role="alert" className="mt-3 text-sm text-amber-800">Remplacez les passages surlignés, y compris les crochets ⟦ ⟧.</p>}
+          <label><input type="checkbox" checked={confirmed} disabled={unresolved} onChange={e=>confirmScan(e.target.checked)}/> J’ai comparé la transcription aux photos.</label>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button disabled={needsReview}>Valider et utiliser comme source</Button>
+            {missing>0&&missing<=8&&<Button type="button" variant="outline" disabled={needsReview} onClick={solveMissing}>
+              {solving?'Résolution et vérification…':'Compléter les corrigés par IA ('+missing+')'}
+            </Button>}
+          </div>
+        </div>}
         <TemplateEditor templates={templates} doc={doc} answers={answers}/>
         <label>Contenu à exporter<select value={answers?'answer':'question'} onChange={e=>show(e.target.value==='answer')}>
           <option value="question">Sujet seul</option><option value="answer">Corrigé seul</option>
@@ -370,10 +419,10 @@ function Editor({initial,busy,close,save,replace,owner}:{owner:string;replace?:(
         {answers&&doc.exercises.some(e=>!e.answer.trim())&&<p role="alert">Complétez chaque réponse avant l’export du corrigé.</p>}
         <div className="mt-5 flex flex-wrap gap-2">
           {(['pdf','tex','docx'] as const).map(ext=><Button key={ext} type="button" variant={ext==='pdf'?'default':'outline'}
-            disabled={answers&&doc.exercises.some(e=>!e.answer.trim())} onClick={()=>download(ext)}>
+            disabled={needsReview||(answers&&doc.exercises.some(e=>!e.answer.trim()))} onClick={()=>download(ext)}>
             {ext==='pdf'?(exporting?'Préparation…':'PDF'):ext==='tex'?'LaTeX':'Word'}</Button>)}
-          <Button type="button" variant="outline" onClick={print} disabled={answers&&doc.exercises.some(e=>!e.answer.trim())}><Printer/>Imprimer</Button>
-          <Button className="ml-auto">{busy||'Enregistrer'}</Button>
+          <Button type="button" variant="outline" onClick={print} disabled={needsReview||(answers&&doc.exercises.some(e=>!e.answer.trim()))}><Printer/>Imprimer</Button>
+          <Button disabled={needsReview} className="ml-auto">{busy||'Enregistrer'}</Button>
         </div>
       </fieldset>
     </form>

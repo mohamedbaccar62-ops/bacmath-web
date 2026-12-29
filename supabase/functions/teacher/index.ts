@@ -1,3 +1,4 @@
+import { scanPages, visionPages, photoInfo, uncertain } from '../_shared/photoPages.ts';
 import { checkOriginality, embeddingText } from '../_shared/originality.ts';
 import { curriculumFor } from '../_shared/curriculum.ts';
 import { latex } from '../_shared/print.ts';
@@ -46,6 +47,25 @@ Deno.serve(async req=>{
       const output=await workflow({action:'embed',input},timeout);
       return normalizeVectors(output.vectors,input.length);
     }
+    if(action==='photoAnswers') {
+      if(!uuid(id)||input.confirmed!==true) return fail('invalid');
+      const {data:source}=await read().eq('id',id).eq('kind','source').maybeSingle();
+      if(!source?.content?.scan) return fail('missing',404);
+      const doc=paper(input.content);
+      const missing=doc.exercises.filter(e=>!e.answer);
+      if(!missing.length||missing.length>8||missing.some(e=>uncertain.test(e.question))) return fail('invalid');
+      const draft={...doc,exercises:missing};
+      const spec={schoolClass:doc.schoolClass,term:doc.term,curriculum:curriculumFor(doc),format:'Série',count:missing.length};
+      const solved=await workflow({action,plan:spec,draft},65000);
+      if(solved.exercises?.length!==missing.length) throw Error('review');
+      const filled=paper({...draft,exercises:missing.map((e,i)=>({...e,answer:solved.exercises[i].answer}))});
+      if(filled.exercises.some(e=>!e.answer)) throw Error('review');
+      const verdict=await workflow({action:'review',plan:spec,draft:filled},50000);
+      const result=verdict.approved===true?filled:verdict.corrected?paper(verdict.corrected):null;
+      if(!result||result.exercises.length!==missing.length||
+        result.exercises.some((e,i)=>!e.answer||e.question!==missing[i].question||uncertain.test(e.answer))) throw Error('review');
+      return reply({answers:result.exercises.map(e=>e.answer)});
+    }
     if(action==='pdf') {
       const doc=paper(input.content);
       const answers=input.answers===true;
@@ -79,7 +99,15 @@ Deno.serve(async req=>{
         return result.error?fail('storage',500):reply({id});
       }
       if(action==='save' && ['ready','review'].includes(row.state)) {
-        const content=paper(input.content);
+        const content:Paper=paper(input.content);
+        if(row.kind==='source'&&row.content?.scan) {
+          if(input.confirmed!==true||content.exercises.some(e=>uncertain.test(e.question)||uncertain.test(e.answer)))
+            return fail('uncertain');
+          const {count,verified,locations}=row.content.scan;
+          const refs=input.content?.scan?.locations;
+          const mapped=content.exercises.map((_,i)=>Array.isArray(refs)?refs[i]??{}:locations[i]??{});
+          content.scan=photoInfo(mapped,count,verified);
+        }
         let embeddings:number[][]|null=null;
         if(row.kind==='source') {
           try { embeddings=await embed(content.exercises.map(embeddingText)); }
@@ -148,9 +176,29 @@ Deno.serve(async req=>{
     if(!generation&&!url) throw Error('storage');
     let content:Paper|undefined;
     if(!spec) {
-      const result=await workflow({action:'ingest',url,schoolClass:target,classes:classes.flat()});
-      const detected=classes.flat().includes(result.schoolClass)?result.schoolClass:target;
-      content=paper({...result,schoolClass:detected});
+      const original=file??(await bucket.download(path(pending))).data;
+      if(!original) throw Error('storage');
+      const pages=await scanPages(original);
+      const context={schoolClass:target,classes:classes.flat()};
+      const detect=(v:Paper)=>paper({...v,schoolClass:classes.flat().includes(v.schoolClass??'')?v.schoolClass:target});
+      if(!pages.length) {
+        content=detect(await workflow({action:'ingest',url,...context}));
+      } else {
+        const payload={...context,pages:await visionPages(pages)};
+        const draft=await workflow({action:'photo',...payload},65000);
+        content=detect({...draft,schoolClass:target});
+        content.scan=photoInfo(draft.exercises,pages.length,false);
+        try {
+          const checked=await workflow({action:'photoCheck',...payload,transcription:draft},50000);
+          const printed=draft.classPrinted===true&&checked.classPrinted===true&&draft.schoolClass===checked.schoolClass;
+          const verified=detect({...checked,schoolClass:printed?checked.schoolClass:target});
+          // Keep the first reading if the second silently loses an exercise or an answer.
+          if(verified.exercises.length===content.exercises.length &&
+             content.exercises.every((e,i)=>!e.answer||verified.exercises[i].answer)) {
+            content={...verified,scan:photoInfo(checked.exercises,pages.length,true)};
+          }
+        } catch { /* The teacher can still compare the first reading to every page. */ }
+      }
     }
     else {
       if(spec.slots) {
