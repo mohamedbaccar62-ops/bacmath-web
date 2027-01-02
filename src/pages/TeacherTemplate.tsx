@@ -1,3 +1,4 @@
+import { PaperMath } from './PaperMath';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Save, Trash2, Upload } from 'lucide-react';
@@ -155,7 +156,7 @@ export function PrintablePaper({doc,answers,template}:{doc:Paper;answers:boolean
       <PaperHeader doc={doc} answers={answers} t={template}/>
       {doc.exercises.map((e,i)=><section key={i} className="mt-7">
         <h2 className={'mb-2 break-after-avoid font-bold '+(template.layout==='modern'?'font-sans text-teal-800':'')}>Exercice {i+1}{e.points?' ('+e.points+' pts)':''}</h2>
-        <p className="whitespace-pre-wrap break-words leading-relaxed">{answers?e.answer:e.question}</p>
+        <p className="whitespace-pre-wrap break-words leading-relaxed"><PaperMath text={answers?e.answer:e.question}/></p>
       </section>)}
     </article>
   );

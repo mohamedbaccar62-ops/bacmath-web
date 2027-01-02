@@ -1,4 +1,4 @@
-import { scanPages, visionPages, photoInfo, uncertain } from '../_shared/photoPages.ts';
+import { scanPages, visionPages, photoReading, photoInfo, uncertain } from '../_shared/photoPages.ts';
 import { checkOriginality, embeddingText } from '../_shared/originality.ts';
 import { curriculumFor } from '../_shared/curriculum.ts';
 import { latex } from '../_shared/print.ts';
@@ -106,7 +106,7 @@ Deno.serve(async req=>{
           const {count,verified,locations}=row.content.scan;
           const refs=input.content?.scan?.locations;
           const mapped=content.exercises.map((_,i)=>Array.isArray(refs)?refs[i]??{}:locations[i]??{});
-          content.scan=photoInfo(mapped,count,verified);
+          content.scan={...photoInfo(mapped,count,verified),printed:row.content.scan.printed};
         }
         let embeddings:number[][]|null=null;
         if(row.kind==='source') {
@@ -186,16 +186,16 @@ Deno.serve(async req=>{
       } else {
         const payload={...context,pages:await visionPages(pages)};
         const draft=await workflow({action:'photo',...payload},65000);
-        content=detect({...draft,schoolClass:target});
-        content.scan=photoInfo(draft.exercises,pages.length,false);
+        const initial=photoReading(draft,pages.length,target);
+        content={...detect(initial.values),scan:initial.scan};
         try {
           const checked=await workflow({action:'photoCheck',...payload,transcription:draft},50000);
-          const printed=draft.classPrinted===true&&checked.classPrinted===true&&draft.schoolClass===checked.schoolClass;
-          const verified=detect({...checked,schoolClass:printed?checked.schoolClass:target});
+          const next=photoReading(draft,pages.length,target,checked);
+          const verified=detect(next.values);
           // Keep the first reading if the second silently loses an exercise or an answer.
           if(verified.exercises.length===content.exercises.length &&
              content.exercises.every((e,i)=>!e.answer||verified.exercises[i].answer)) {
-            content={...verified,scan:photoInfo(checked.exercises,pages.length,true)};
+            content={...verified,scan:next.scan};
           }
         } catch { /* The teacher can still compare the first reading to every page. */ }
       }

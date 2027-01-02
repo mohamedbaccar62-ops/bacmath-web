@@ -13,8 +13,8 @@ export function BlobImage({blob,alt}:{blob:Blob;alt:string}) {
 }
 
 type Entry={page:ScanPage;warning:string};
-export function TeacherPhotos({submit}:{submit:(file:File)=>void}) {
-  const [entries,set]=useState<Entry[]>([]);
+export function TeacherPhotos({submit,initial=[]}:{initial?:ScanPage[];submit:(file:File)=>void}) {
+  const [entries,set]=useState<Entry[]>(()=>initial.map(page=>({page,warning:''})));
   const [source,display]=useState<HTMLCanvasElement>();
   const [corners,adjust]=useState(fullPage);
   const [kind,choose]=useState<PageKind>('Sujet');

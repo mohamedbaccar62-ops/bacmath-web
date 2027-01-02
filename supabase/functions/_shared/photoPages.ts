@@ -72,7 +72,10 @@ export async function visionPages(pages:ScanPage[]) {
   }));
 }
 
-export type ScanInfo={count:number;verified:boolean;locations:{page:number;zone:number[];figures?:number[][]}[]};
+export type ScanInfo={count:number;verified:boolean;printed?:{
+  pages:number[];total:number;minutes:number;coefficient?:number;session?:string;year?:number;
+  defaults:string[];conflicts:string[];
+};locations:{page:number;continues?:boolean;zone:number[];figures?:number[][]}[]};
 export const uncertain=/[⟦⟧]|\[(?:illisible|incertain|à vérifier)[^\]]*\]/iu;
 export function photoInfo(raw:unknown,count:number,verified:boolean):ScanInfo {
   if(!Array.isArray(raw)||!raw.length||raw.length>30) throw Error('invalid');
@@ -80,10 +83,67 @@ export function photoInfo(raw:unknown,count:number,verified:boolean):ScanInfo {
     return Array.isArray(zone)&&zone.length===4&&zone.every(n=>Number.isFinite(n)&&n>=0&&n<=100)
       &&zone[2]-zone[0]>2&&zone[3]-zone[1]>2;
   }
-  const locations=raw.map(({page,zone,figures})=>{
+  const locations=raw.map(({page,zone,figures,continues})=>{
     const regions=Array.isArray(figures)?figures.filter(valid).slice(0,6):[];
-    return {page:Number.isInteger(page)&&page>0&&page<=count?page:1,zone:valid(zone)?zone:[0,0,100,100],
+    return {...(typeof continues==='boolean'?{continues}:{}),page:Number.isInteger(page)&&page>0&&page<=count?page:1,zone:valid(zone)?zone:[0,0,100,100],
       ...(regions.length?{figures:regions}:{})};
   });
   return {count,verified,locations};
+}
+
+type Reading=import('./teacher.ts').Paper & {classPrinted?:boolean;
+  printed?:Record<string,unknown>};
+
+function duration(text:unknown) {
+  const m=typeof text==='string'&&text.match(/^(?:durée\s*:?\s*)?(?:(\d)\s*h(?:eures?)?\s*([0-5]?\d)?|(\d{1,3}))\s*(?:min(?:utes?)?)?$/i);
+  if(!m)return 0;
+  const n=Number(m[1]||0)*60+Number(m[2]||m[3]||0);
+  return n<=300?n:0;
+}
+
+export function photoReading(first:Reading,count:number,target:string,second?:Reading) {
+  const raw=second??first;
+  const scan=photoInfo(raw.exercises,count,!!second);
+  const defaults:string[]=[], conflicts:string[]=[];
+  function field<T>(key:string,label:string,parse:(value:unknown)=>T|undefined) {
+    const a=parse(first.printed?.[key]), b=parse(second?.printed?.[key]);
+    if(second&&JSON.stringify(a)!==JSON.stringify(b)) {
+      conflicts.push(label);
+      if(a!==undefined&&b!==undefined)return undefined;
+    }
+    return b??a;
+  }
+  const positive=(v:unknown)=>typeof v==='number'&&Number.isInteger(v)&&v>0&&v<=100?v:undefined;
+  const total=field('total','pagination',positive)??0;
+  const pages=field('pages','numéros de page',v=>Array.isArray(v)?v.slice(0,count).map(positive).filter((n):n is number=>!!n&&(!total||n<=total)):undefined)??[];
+  const coefficient=field('coefficient','coefficient',v=>typeof v==='number'&&v>0&&v<=20?v:undefined);
+  const year=field('year','année',v=>typeof v==='number'&&Number.isInteger(v)&&v>=1900&&v<=2100?v:undefined);
+  const session=field('session','session',v=>typeof v==='string'&&/^(?:session )?(?:principale|(?:de )?contrôle|rattrapage)$/i.test(v.trim())?v.trim():undefined);
+  const minutes=field('duration','durée',v=>duration(v)||undefined)??(!first.printed&&!second?.printed?duration(String(raw.minutes)):0);
+  const printedClass=first.classPrinted===true&&second?.classPrinted===true&&first.schoolClass===second.schoolClass;
+  if(!printedClass)defaults.push('classe');
+  if(!minutes)defaults.push('durée');
+  for(const [key,label] of [['term','trimestre'],['format','document'],['title','titre']] as const)
+    if(raw.printed?.[key+'Printed']!==true||second&&(first[key]!==second[key]||first.printed?.[key+'Printed']!==true))defaults.push(label);
+  const title=typeof raw.title==='string'?raw.title.trim():'';
+  const bad=!title||/inscription|pages?\s+(?:numérotées|\d)|à rendre|comporte\s+\d+\s+pages/i.test(title);
+  if(bad&&!defaults.includes('titre'))defaults.push('titre');
+  scan.printed={total,pages:[...new Set(pages)],minutes,coefficient,session,year,defaults,conflicts};
+  const photoFirst=second?photoInfo(first.exercises,count,false):undefined;
+  const exercises=raw.exercises.map((e,i)=>{
+    const question=e.question.replace(/^\s*exercice\s+\d+\b\s*(?:\(\s*[\d,.]+\s*(?:points?|pts?)\s*\))?\s*[:.–-]?\s*/i,'');
+    const loc=scan.locations[i];
+    if(second&&photoFirst?.locations[i]?.continues===true)loc.continues=true;
+    if(i===scan.locations.length-1&&total>(pages.length||count)&&loc.continues===undefined&&pages.length&&Math.max(...pages)<total)
+      loc.continues=true;
+    return {...e,question:question||e.question};
+  });
+  return {scan,values:{...raw,minutes,exercises,schoolClass:printedClass?raw.schoolClass:target,
+    title:bad?['Mathématiques',session,year].filter(Boolean).join(' · '):title.slice(0,160)}};
+}
+
+export function partialScan(scan?:ScanInfo) {
+  if(!scan)return false;
+  const p=scan.printed;
+  return !!(p&&p.total>(p.pages.length||scan.count))||scan.locations.some(l=>l.continues);
 }

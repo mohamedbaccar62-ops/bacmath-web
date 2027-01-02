@@ -39,6 +39,8 @@ test('both vision calls attach each image, verification includes draft, no remot
   for(const action of ['photo','photoCheck']){
     const request=prepare({body:{action,pages,transcription:{title:'PROBE'}}})[0].json;
     const content=request.messages[1].content;
+    assert.match(JSON.stringify(request.messages),/titlePrinted/);
+    assert.match(JSON.stringify(request.messages),/continues/);
     assert.equal(content.filter(x=>x.image_url?.url.startsWith('data:image/jpeg;base64,')).length,2);
     assert.equal(JSON.stringify(content).includes('PROBE'),action==='photoCheck');
   }
@@ -72,3 +74,37 @@ test('real two-pass photo transcription of an explicitly supplied private scan',
     assert.equal(checked.exercises.length,draft.exercises.length);
     for(const exercise of checked.exercises) assert.ok(exercise.question?.trim());
   });
+
+import {photoReading,partialScan} from '../supabase/functions/_shared/photoPages.ts';
+const sample={
+  title:'N° d’inscription — Le sujet comporte 4 pages numérotées',minutes:0,format:'Série',term:1,
+  printed:{duration:'Durée : 3h',coefficient:3,total:4,pages:[1]},
+  exercises:[{chapter:'Complexes',question:'Exercice 1 (5 points) :\nCalculer z_A.',continues:false},
+    {chapter:'Espace',question:'Exercice 2 (5 points) : Calculer AB→ ∧ AC→.'}]
+};
+test('cropped phone exam separates page numbers, duration and defaults',()=>{
+  const {values,scan}=photoReading(sample,1,'Classe cible',sample);
+  assert.equal(values.minutes,180);
+  assert.equal(values.title,'Mathématiques');
+  assert.equal(values.schoolClass,'Classe cible');
+  assert.equal(values.exercises[0].question,'Calculer z_A.');
+  assert.equal(scan.printed.coefficient,3);
+  assert.deepEqual(scan.printed.pages,[1]);
+  assert.equal(scan.locations[0].continues,false);
+  assert.equal(scan.locations[1].continues,true);
+  assert.equal(partialScan(scan),true);
+  assert.deepEqual(scan.printed.defaults,['classe','trimestre','document','titre']);
+});
+test('duplicate page numbers do not complete the paper, conflicting durations require confirmation',()=>{
+  const full={...sample,printed:{...sample.printed,pages:[1,2,3,4],duration:'2 h 30 min',session:'principale',year:2025}};
+  const {values,scan}=photoReading(full,4,'Classe cible',full);
+  assert.equal(values.minutes,150);
+  assert.equal(scan.printed.year,2025);
+  assert.equal(scan.printed.session,'principale');
+  assert.equal(partialScan(scan),false);
+  const repeated={...full,printed:{...full.printed,pages:[1,1,3,4]}};
+  assert.equal(partialScan(photoReading(repeated,4,'Classe cible').scan),true);
+  const clash=photoReading(sample,1,'Classe cible',full);
+  assert.equal(clash.values.minutes,0);
+  assert.ok(clash.scan.printed.conflicts.includes('durée'));
+});

@@ -63,3 +63,12 @@
   .exam-banner > div { outline: none; margin: .19cqw; }
 }
 .scan-canvas canvas { display:block; width:100%; height:auto; }
+
+.teacher .math-vector { display: inline-block; position: relative; font-style: italic; line-height: 1.05; }
+.teacher .math-vector::before {
+  content: "→";
+  position: absolute;
+  inset: -.72em 0 auto;
+  text-align: center;
+  font-style: normal;
+}

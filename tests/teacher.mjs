@@ -70,7 +70,7 @@ function harness(role='prof', approve=true, matches=[], flags=[], secondPass=tru
       return new Response(null,{status:503});
     }
     if(body.action==='photoCheck'&&!secondPass) throw Error('timeout');
-    if(['photo','photoCheck'].includes(body.action)) return Response.json({...doc,schoolClass:body.action==='photo'?'2e Sciences':'3e Mathématiques',exercises:[
+    if(['photo','photoCheck'].includes(body.action)) return Response.json({...doc,printed:{duration:'3h',coefficient:3,total:4,pages:[1]},schoolClass:body.action==='photo'?'2e Sciences':'3e Mathématiques',exercises:[
       {...exercise,question:'Calculer ⟦u₀ ou u₁⟧.',answer:'',page:1,zone:[5,10,90,75]}
     ]});
     if(body.action==='originality') return Response.json({duplicates:body.pairs.map(()=>flags.shift()??false)});
@@ -228,6 +228,8 @@ test('photo review requires explicit confirmation, handles second-pass failure a
     assert.equal(rows[0].content.scan.verified,second);
     assert.equal(rows[0].content.schoolClass,rules.defaultClass);
     const content=structuredClone(rows[0].content);
+    assert.equal(content.minutes,180);
+    content.scan.printed.coefficient=8;
     const save={action:'save',id,content};
     assert.equal((await send({...save,confirmed:true})).status,400);
     content.exercises[0].question='Calculer le terme de rang 1.';
@@ -239,6 +241,7 @@ test('photo review requires explicit confirmation, handles second-pass failure a
     assert.equal((await send({...save,confirmed:true})).status,200);
     assert.equal(rows[0].state,'ready');
     assert.equal(rows[0].content.scan.count,1);
+    assert.equal(rows[0].content.scan.printed.coefficient,3);
   }
 });
 

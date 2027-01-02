@@ -14,8 +14,8 @@ import { useTemplates, TemplateEditor, PrintablePaper } from './TeacherTemplate'
 import { estimatePaper, timeBudget } from '@/lib/teacherEstimate';
 import { EstimatePanel } from './TeacherEstimate';
 import { TeacherPhotos } from './TeacherPhotos';
-import { PhotoReview, Reading } from './PhotoReview';
-import { uncertain } from '../../supabase/functions/_shared/photoPages.ts';
+import { PhotoReview } from './PhotoReview';
+import { uncertain, partialScan } from '../../supabase/functions/_shared/photoPages.ts';
 import './teacher.css';
 
 type Row = {
@@ -24,7 +24,7 @@ type Row = {
 };
 const states={review:'À vérifier', processing:'Analyse en cours', failed:'Échec', ready:'Prêt'};
 const errors:Record<string,string>={
-  uncertain:'Remplacez les passages incertains et confirmez la lecture des photos.',
+  uncertain:'Complétez les énoncés et remplacez les passages incertains et confirmez la lecture des photos.',
   similar:'Les exercices restent trop proches de votre bibliothèque. Changez les consignes ou choisissez Variante pour un groupe B.',
   originality:'Vérification de l’originalité indisponible. Réessayez dans un instant.',
   unavailable:'Service de création temporairement indisponible. Vos paramètres sont conservés sur cette page.',
@@ -123,15 +123,15 @@ function Library({owner}:{owner:string}) {
     } catch(e) { toast.error(e instanceof Error?e.message:'Erreur'); }
     finally { setBusy(''); void library.refetch(); }
   }
-  function upload(file?:File) {
+  function upload(file?:File,schoolClass=target) {
     if(!file) return;
     if(file.size>maxBytes||file.type!=='application/pdf') return toast.error(errors.size);
     const form=new FormData();
     form.append('file',file);
-    form.append('schoolClass',target);
+    form.append('schoolClass',schoolClass);
     void run(form,file.name==='photos.pdf'?'Lecture et vérification des photos…':'Analyse du PDF…');
   }
-  if(draft) return <Editor id={draft.id} owner={owner} key={draft.id}
+  if(draft) return <Editor upload={upload} id={draft.id} owner={owner} key={draft.id}
     replace={rows.some(r=>r.id===draft.id&&r.kind==='generation')?(content,target,instructions)=>
       run({action:'replace',id:draft.id,content,target,instructions,level:(content.schoolClass??defaultClass).startsWith('4')?'Type Bac':'Moyen'},'Création et vérification de la copie…'):undefined}
     initial={draft.paper} busy={busy} close={()=>edit(null)}
@@ -268,14 +268,22 @@ function Settings({value,update,generating=false}:{value:Meta;update:(v:Partial<
   </>;
 }
 
-function Editor({initial,busy,close,save,replace,owner,id}:{id:string;owner:string;replace?:(doc:Paper,target:number|'unlocked',instructions:string)=>void;initial:Paper;busy:string;close:()=>void;save:(v:Paper,confirmed:boolean)=>void}) {
+function Editor({initial,upload,busy,close,save,replace,owner,id}:{upload:(file:File,schoolClass?:string)=>void;id:string;owner:string;replace?:(doc:Paper,target:number|'unlocked',instructions:string)=>void;initial:Paper;busy:string;close:()=>void;save:(v:Paper,confirmed:boolean)=>void}) {
   const [doc,setDoc]=useState(initial);
   const [confirmed,confirmScan]=useState(false);
   function set(next:Paper) {
     if(next.exercises!==doc.exercises) confirmScan(false);
     setDoc(next);
   }
-  const unresolved=!!initial.scan&&doc.exercises.some(e=>uncertain.test(e.question)||uncertain.test(e.answer));
+  const unresolved=!!initial.scan&&doc.exercises.some(e=>!e.question.trim()||uncertain.test(e.question)||uncertain.test(e.answer));
+  const printed=doc.scan?.printed;
+  const partial=partialScan(doc.scan);
+  function openReading(i:number) {
+    requestAnimationFrame(()=>{
+      document.getElementById('scan-tab-'+i)?.click();
+      document.getElementById('photos')?.scrollIntoView();
+    });
+  }
   const needsReview=!!initial.scan&&(!confirmed||unresolved);
   const bac=(doc.schoolClass??defaultClass).startsWith('4');
   const [answers,show]=useState(false);
@@ -344,12 +352,18 @@ function Editor({initial,busy,close,save,replace,owner,id}:{id:string;owner:stri
         </div>
         <h1 className="mb-2 mt-6 text-2xl font-bold">Vérifier le document</h1>
         <p className="text-sm text-slate-600">Relisez les formules, les données et le corrigé avant de distribuer ce document.</p>
-        {doc.scan&&<PhotoReview scan={doc.scan} id={id} exercises={doc.exercises}
+        {doc.scan&&<PhotoReview append={file=>{
+          if(doc===initial||confirm('Relire les photos sans conserver les modifications non enregistrées ?'))upload(file,doc.schoolClass);
+        }} scan={doc.scan} id={id} exercises={doc.exercises}
           change={(i,key,value)=>set({...doc,exercises:doc.exercises.map((e,j)=>i===j?{...e,[key]:value}:e)})}/>}
+        {printed&&<div className="text-sm text-slate-700">
+          {!!printed.defaults.length&&<p>À confirmer · {printed.defaults.join(', ')}</p>}
+          {!!printed.conflicts.length&&<p className="font-semibold text-amber-800">Lectures différentes · {printed.conflicts.join(', ')}</p>}
+        </div>}
         <label>Titre<input required maxLength={160} value={doc.title} onChange={e=>set({...doc,title:e.target.value})}/></label>
         <Settings value={doc} update={v=>set({...doc,...v,exercises:v.schoolClass&&!v.schoolClass.startsWith('4')?
           doc.exercises.map(e=>e.level==='Type Bac'?{...e,level:'Moyen'}:e):doc.exercises})}/>
-        {doc.format!=='Corrigé'&&<EstimatePanel estimate={estimate} minutes={doc.minutes}
+        {doc.format!=='Corrigé'&&<EstimatePanel partial={partial} estimate={estimate} minutes={doc.minutes}
           apply={()=>set({...doc,minutes:estimate.suggested})}/>}
         <div className="mt-6 flex justify-between font-bold"><h2>Exercices</h2><span>Total · {total} pts</span></div>
         {replace&&<div className="mt-4 rounded-xl bg-indigo-50 p-4 text-sm">
@@ -384,13 +398,12 @@ function Editor({initial,busy,close,save,replace,owner,id}:{id:string;owner:stri
               <label>Chapitre<input required maxLength={120} value={item.chapter} onChange={e=>change('chapter',e.target.value)}/></label>
               <label>Points<input type="number" min={0} max={20} step={0.25} value={item.points} onChange={e=>change('points',+e.target.value)}/></label>
             </div>
-            {initial.scan&&<div className="mt-3 break-words rounded-lg bg-slate-50 px-3">
-              <Reading text={item.question}/>
-              {item.answer&&<Reading text={item.answer}/>}
-              <a href="#photos" className="text-xs text-primary underline">Revoir les photos</a>
-            </div>}
+            {initial.scan?<button type="button" className="mt-3 py-2 font-semibold text-primary underline" onClick={()=>openReading(i)}>
+              Voir et modifier l’énoncé et le corrigé
+            </button>:<>
             <label>Énoncé<textarea id={'question-'+i} required rows={6} maxLength={6000} value={item.question} onChange={e=>change('question',e.target.value)}/></label>
             <label>Corrigé<textarea rows={5} maxLength={8000} value={item.answer} onChange={e=>change('answer',e.target.value)}/></label>
+            </>}
             {replace&&<div className="mt-3 flex flex-wrap items-end gap-3">
               <label className="flex-1">Niveau visé<select value={item.level??(bac?'Type Bac':'Moyen')} onChange={e=>change('level',e.target.value)}>
                 {levels.filter(x=>bac||x!=='Type Bac').map(x=><option key={x}>{x}</option>)}
@@ -401,10 +414,13 @@ function Editor({initial,busy,close,save,replace,owner,id}:{id:string;owner:stri
           </section>;
         })}
         <Button type="button" variant="outline" disabled={doc.exercises.length>=30}
-          onClick={()=>set({...doc,exercises:[...doc.exercises,{chapter:'',points:0,question:'',answer:''}]})}><Plus/>Ajouter un exercice</Button>
-        {initial.scan&&<div className="my-4 border-t">
-          {unresolved&&<p role="alert" className="mt-3 text-sm text-amber-800">Remplacez les passages surlignés, y compris les crochets ⟦ ⟧.</p>}
-          <label><input type="checkbox" checked={confirmed} disabled={unresolved} onChange={e=>confirmScan(e.target.checked)}/> J’ai comparé la transcription aux photos.</label>
+          onClick={()=>{
+            set({...doc,scan:doc.scan&&{...doc.scan,locations:[...doc.scan.locations,{page:1,zone:[0,0,100,100]}]},exercises:[...doc.exercises,{chapter:'',points:0,question:'',answer:''}]});
+            if(doc.scan)openReading(doc.exercises.length);
+          }}><Plus/>Ajouter un exercice</Button>
+        {initial.scan&&<div id="validation-photo" className="my-4 border-t">
+          {unresolved&&<p role="alert" className="mt-3 text-sm text-amber-800">Complétez les énoncés et remplacez les passages surlignés, y compris les crochets ⟦ ⟧.</p>}
+          <label><input type="checkbox" checked={confirmed} disabled={unresolved} onChange={e=>confirmScan(e.target.checked)}/> J’ai comparé la transcription aux photos{partial?' et je souhaite conserver cet extrait':''}.</label>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button disabled={needsReview}>Valider et utiliser comme source</Button>
             {missing>0&&missing<=8&&<Button type="button" variant="outline" disabled={needsReview} onClick={solveMissing}>
