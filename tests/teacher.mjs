@@ -33,7 +33,7 @@ test('variants require original questions, solutions, correct counts and total',
 // Run the actual Edge handler with local fakes for Deno, Supabase and n8n.
 const source=readFileSync('supabase/functions/teacher/index.ts','utf8').replace(/^import .*$/gm,'');
 const js=ts.transpile(source,{target:ts.ScriptTarget.ES2022});
-function harness(role='prof', approve=true, matches=[], flags=[], secondPass=true) {
+function harness(role='prof', approve=true, matches=[], flags=[], secondPass=true, outages=[]) {
   const rows=[],calls=[];
   let handler;
   const db={
@@ -65,6 +65,10 @@ function harness(role='prof', approve=true, matches=[], flags=[], secondPass=tru
   const invoke=async(_,options)=>{
     const body=JSON.parse(options.body);
     calls.push(body);
+    if(outages[0]===body.action) {
+      outages.shift();
+      return new Response(null,{status:503});
+    }
     if(body.action==='photoCheck'&&!secondPass) throw Error('timeout');
     if(['photo','photoCheck'].includes(body.action)) return Response.json({...doc,schoolClass:body.action==='photo'?'2e Sciences':'3e Mathématiques',exercises:[
       {...exercise,question:'Calculer ⟦u₀ ou u₁⟧.',answer:'',page:1,zone:[5,10,90,75]}
@@ -236,4 +240,26 @@ test('photo review requires explicit confirmation, handles second-pass failure a
     assert.equal(rows[0].state,'ready');
     assert.equal(rows[0].content.scan.count,1);
   }
+});
+
+test('temporary outages retry only the affected generation stage',async()=>{
+  for(const stage of ['generate','review','embed','originality']) {
+    const {send,rows,calls}=harness('prof',true,[{document_id:id,exercise_no:1,score:.9}],[],true,[stage]);
+    rows.push({id,owner_id:'teacher',kind:'source',state:'ready',content:{...doc,exercises:[{...exercise,question:'Source'}]}});
+    const response=await send({action:'generate',plan:spec,ids:[id]});
+    assert.equal(response.status,200,stage);
+    assert.deepEqual(calls.map(c=>c.action),['generate','review','embed','originality'].flatMap(a=>a===stage?[a,a]:[a]));
+    assert.equal(rows.length,2);
+    assert.equal(rows[1].state,'review');
+  }
+});
+
+test('persistent service outage stops without publishing an unchecked exercise',async()=>{
+  const {send,rows,calls}=harness('prof',true,[],[],true,Array(6).fill('review'));
+  rows.push({id,owner_id:'teacher',kind:'source',state:'ready',content:{...doc,exercises:[{...exercise,question:'Source'}]}});
+  const response=await send({action:'generate',plan:spec,ids:[id]});
+  assert.equal(response.status,502);
+  assert.equal((await response.json()).error,'unavailable');
+  assert.deepEqual(calls.map(c=>c.action),['generate','review','review']);
+  assert.equal(rows[1].state,'failed');
 });

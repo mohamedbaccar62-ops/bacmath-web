@@ -7,12 +7,14 @@
 }
 .teacher fieldset:disabled { opacity: .65; }
 @media print {
+  html:has(.teacher > article) { page: teacher-sheet; }
   body:has(.teacher) { background: white; }
+  body:has(.teacher > article) #root > main.teacher ~ * { display: none !important; }
   .teacher { max-width: none; padding: 0; }
 }
 @page teacher-sheet { size: A4; margin: 18mm; }
 @media print {
-  .teacher article { page: teacher-sheet; print-color-adjust: exact; }
+  .teacher article { print-color-adjust: exact; }
   .teacher article header { break-inside: avoid; }
 }
 

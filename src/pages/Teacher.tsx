@@ -27,6 +27,7 @@ const errors:Record<string,string>={
   uncertain:'Remplacez les passages incertains et confirmez la lecture des photos.',
   similar:'Les exercices restent trop proches de votre bibliothèque. Changez les consignes ou choisissez Variante pour un groupe B.',
   originality:'Vérification de l’originalité indisponible. Réessayez dans un instant.',
+  unavailable:'Service de création temporairement indisponible. Vos paramètres sont conservés sur cette page.',
   review:'La vérification mathématique a échoué. Essayez avec moins d’exercices.',
   configuration:'Le service professeur n’est pas encore configuré.',
   size:'Choisissez un PDF ou des photos de 5 Mo maximum au total.',duplicate:'Ce fichier est déjà dans votre bibliothèque.',

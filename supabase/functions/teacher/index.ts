@@ -40,7 +40,7 @@ Deno.serve(async req=>{
       if(!endpoint.startsWith('https://')||!secret) throw Error('configuration');
       const response=await fetch(endpoint+suffix,{method:'POST',redirect:'error',signal:AbortSignal.timeout(timeout),
         headers:{'content-type':'application/json','X-Teacher-Secret':secret},body:JSON.stringify(payload)});
-      if(!response.ok) throw Error('workflow');
+      if(!response.ok) throw Error(response.status>=500||[408,429].includes(response.status)?'unavailable':'workflow');
       return response.json();
     }
     async function embed(input:string[],timeout=25000) {
@@ -211,26 +211,45 @@ Deno.serve(async req=>{
         .in('id',input.ids).is('embeddings',null);
       if(unindexed?.error) throw Error('originality');
       const extra=sources.flatMap((source,i)=>change||unindexed?.data?.some(r=>r.id===input.ids[i])?source.exercises:[]);
+      // Only replay read-only operations. Keep the same draft and processing row.
+      async function stage<T>(name:string,run:()=>Promise<T>):Promise<T> {
+        for(let retry=0;;retry++) {
+          if(remaining()<1000) throw Error('unavailable');
+          try { return await run(); }
+          catch(err) {
+            const permanent=err instanceof Error&&['configuration','workflow'].includes(err.message);
+            const again=!permanent&&!retry&&remaining()>7000;
+            console.warn('teacher generation',{stage:name,retry:again,remainingMs:deadline-Date.now()});
+            if(!again) throw Error('unavailable');
+            await new Promise(resolve=>setTimeout(resolve,600+Math.random()*400));
+          }
+        }
+      }
       const checks={
-        embed:(texts:string[])=>embed(texts,Math.min(15000,remaining())),
-        nearest:async(vector:number[])=>{
+        embed:(texts:string[])=>stage('embed',()=>embed(texts,Math.min(15000,remaining()))),
+        nearest:(vector:number[])=>stage('matches',async()=>{
           const {data,error}=await db.rpc('teacher_matches',{p_owner:owner,p_query:vector})
             .abortSignal(AbortSignal.timeout(Math.min(8000,remaining())));
           if(error||!data) throw Error('originality');
           return data;
-        },
-        compare:async(pairs:string[][])=>(await workflow({action:'originality',pairs},Math.min(25000,remaining()))).duplicates
+        }),
+        compare:(pairs:string[][])=>stage('originality',async()=>{
+          const {duplicates}=await workflow({action:'originality',pairs},Math.min(25000,remaining()));
+          if(!Array.isArray(duplicates)||duplicates.length!==pairs.length||duplicates.some(x=>typeof x!=='boolean'))
+            throw Error('originality');
+          return duplicates;
+        })
       };
       let reason='';
       for(let attempt=0;attempt<2&&!content;attempt++) {
         if(remaining()<15000) break;
         try {
-          const output=await workflow({action:'generate',plan:guidedPlan,sources,style,reason},remaining());
+          const output=await stage('generate',()=>workflow({action:'generate',plan:guidedPlan,sources,style,reason},remaining()));
           const draft=validateGeneration(output,spec,sources);
-          const review=()=>workflow({action:'review',plan:guidedPlan,draft},remaining());
-          const verdict=await review().catch(err=>{
-            if(attempt || remaining()<15000) throw err;
-            return review();
+          const verdict=await stage('review',async()=>{
+            const result=await workflow({action:'review',plan:guidedPlan,draft},remaining());
+            if(typeof result?.approved!=='boolean'&&!result?.corrected) throw Error('verdict');
+            return result;
           });
           if(verdict.approved===true) content=draft;
           else if(verdict.corrected) content=validateGeneration(verdict.corrected,spec,sources);
@@ -245,11 +264,14 @@ Deno.serve(async req=>{
           }
         } catch(err) {
           content=undefined;
-          if(err instanceof Error&&err.message==='originality') throw err;
+          if(err instanceof Error&&['originality','unavailable'].includes(err.message)) throw err;
           reason=err instanceof Error&&['duplicate','structure'].includes(err.message)?err.message:'invalid';
         }
       }
-      if(!content) throw Error(reason==='duplicate'?'similar':'review');
+      if(!content) {
+        console.warn('teacher generation rejected',{reason,remainingMs:deadline-Date.now()});
+        throw Error(reason==='duplicate'?'similar':'review');
+      }
     }
     const saved=await update(pending,{content,state:'review'}).eq('state','processing').select('id').single();
     if(saved.error) throw Error('storage');
@@ -257,7 +279,7 @@ Deno.serve(async req=>{
   } catch (err) {
     if(err instanceof Error&&err.message==='configuration') return fail('configuration',503);
     if(pending) await update(pending,{state:'failed'}).eq('state','processing');
-    if(err instanceof Error&&['originality','similar'].includes(err.message)) return fail(err.message,502);
+    if(err instanceof Error&&['originality','similar','unavailable'].includes(err.message)) return fail(err.message,502);
     if(err instanceof Error&&err.message==='review') return fail('review',502);
     return fail(pending?'processing':'invalid',pending?502:400);
   }
