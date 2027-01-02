@@ -108,3 +108,40 @@ test('duplicate page numbers do not complete the paper, conflicting durations re
   assert.equal(clash.values.minutes,0);
   assert.ok(clash.scan.printed.conflicts.includes('durée'));
 });
+
+test('mixed printed and handwritten pages preserve the handwriting flag through both readings',async()=>{
+  const pdf=scanPdf([makePage('Sujet',23),{...makePage('Corrigé',31),handwritten:true}]);
+  const pages=await visionPages(await scanPages(pdf));
+  assert.equal(pages[0].handwritten,undefined);
+  assert.equal(pages[1].handwritten,true);
+  const prepare=new Function('$json',JSON.parse(readFileSync('workflows/teacher.sdk.ts','utf8').match(/"jsCode": (".*")/)[1]));
+  for(const action of ['photo','photoCheck']){
+    const messages=prepare({body:{action,pages,transcription:{exercises:[]}}})[0].json.messages;
+    assert.match(messages[0].content,/rature/);
+    assert.equal(messages[1].content[0].text,'Photo 1 : Sujet');
+    assert.equal(messages[1].content[2].text,'Photo 2 : Corrigé · manuscrit');
+  }
+});
+
+test('ink enhancement makes faint strokes visible on shaded paper',async()=>{
+  const {enhanceInk}=await import('../src/lib/scan.ts');
+  const pixels=new Uint8ClampedArray(40*40*4);
+  for(let y=0;y<40;y++)for(let x=0;x<40;x++){
+    const paper=150+x;
+    pixels.set([paper-(x===20?25:0),paper,paper,255],4*(y*40+x));
+  }
+  enhanceInk(pixels,40,40);
+  const i=4*(20*40+20);
+  assert.ok(pixels[i-4]-pixels[i]>100);
+  assert.equal(pixels[i+3],255);
+});
+
+test('handwritten probability readings flag inconsistent combinations without inventing a replacement',async()=>{
+  const {flagCombinationMismatch:check}=await import('../supabase/functions/_shared/photoPages.ts');
+  for(const s of ['(C³₃ · C²₄)/C³₇ = 4/35','(C_2^1 × C_5^2)/(C_7^3) = 14/35']){
+    assert.equal(check(s),'⟦'+s+'⟧');
+    assert.equal(check(check(s)),check(s));
+  }
+  for(const s of ['(C¹₂ · C²₅)/C³₇ = 4/7','(C_2^1 × C_5^2)/(C_7^3) = 20/35','p(C) = p(A) + p(B) − p(A∩B)'])
+    assert.equal(check(s),s);
+});

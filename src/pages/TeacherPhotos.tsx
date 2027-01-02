@@ -18,6 +18,7 @@ export function TeacherPhotos({submit,initial=[]}:{initial?:ScanPage[];submit:(f
   const [source,display]=useState<HTMLCanvasElement>();
   const [corners,adjust]=useState(fullPage);
   const [kind,choose]=useState<PageKind>('Sujet');
+  const [handwritten,setHandwritten]=useState(false);
   const [enhance,contrast]=useState(true);
   const [loading,wait]=useState(false);
   const [queue,enqueue]=useState<File[]>([]);
@@ -38,13 +39,14 @@ export function TeacherPhotos({submit,initial=[]}:{initial?:ScanPage[];submit:(f
   }
   function add(files:File[]) {
     if(files.length+entries.length>pageLimit) return toast.error('Choisissez quatre photos au maximum.');
+    setHandwritten(false);contrast(true);
     void next(files);
   }
   async function accept() {
     if(!source)return;
     wait(true);
     try {
-      const item=await preparePhoto(source,corners,kind,enhance);
+      const item=await preparePhoto(source,corners,kind,enhance,handwritten);
       if(item.warning&&!confirm(item.warning+'. Garder cette photo quand même ?'))return;
       const result=[...entries];
       result[index<0?result.length:index]=item;
@@ -88,7 +90,12 @@ export function TeacherPhotos({submit,initial=[]}:{initial?:ScanPage[];submit:(f
         <Button type="button" variant="outline" onClick={()=>{display(rotate(source));adjust(fullPage());}}><RotateCw/>Pivoter</Button>
         <Button type="button" variant="ghost" onClick={()=>adjust(fullPage())}>Réinitialiser</Button>
       </div>
-      <label><input type="checkbox" checked={enhance} onChange={e=>contrast(e.target.checked)}/> Renforcer le contraste</label>
+      <label><input type="checkbox" checked={handwritten} onChange={e=>{
+        setHandwritten(e.target.checked);
+        contrast(true);
+      }}/> Écriture manuscrite</label>
+      {handwritten&&<p className="mt-1 text-sm text-slate-600">Gardez les traits fins visibles. Les ratures et symboles ambigus seront à vérifier.</p>}
+      <label><input type="checkbox" checked={enhance} onChange={e=>contrast(e.target.checked)}/> {handwritten?'Faire ressortir l’encre pâle':'Renforcer le contraste'}</label>
       <label>Contenu de la page<select value={kind} onChange={e=>choose(e.target.value as PageKind)}>
         <option>Sujet</option><option>Corrigé</option><option>Mixte</option>
       </select></label>
@@ -98,10 +105,10 @@ export function TeacherPhotos({submit,initial=[]}:{initial?:ScanPage[];submit:(f
     {!source&&entries.map(({page,warning},i)=><div key={i} className="mt-3 flex flex-wrap items-center gap-2 border-b pb-2">
       <button type="button" className="w-12" aria-label={'Recadrer la page '+(i+1)} onClick={async()=>{
         wait(true);
-        try {display(await loadPhoto(new File([page.image],'page.jpg',{type:'image/jpeg'})));select(i);choose(page.kind);contrast(false);}
+        try {display(await loadPhoto(new File([page.image],'page.jpg',{type:'image/jpeg'})));select(i);choose(page.kind);setHandwritten(!!page.handwritten);contrast(false);}
         finally {wait(false);}
       }}><BlobImage blob={page.image} alt={'Page '+(i+1)}/></button>
-      <span className="flex-1 text-sm">{i+1} · {page.kind}{warning&&<small className="block text-amber-800">{warning}</small>}</span>
+      <span className="flex-1 text-sm">{i+1} · {page.kind}{page.handwritten&&' · Manuscrit'}{warning&&<small className="block text-amber-800">{warning}</small>}</span>
       <Button type="button" variant="ghost" size="icon" aria-label="Monter" disabled={!i} onClick={()=>move(i,i-1)}><ArrowUp/></Button>
       <Button type="button" variant="ghost" size="icon" aria-label="Descendre" disabled={i===entries.length-1} onClick={()=>move(i,i+1)}><ArrowDown/></Button>
       <Button type="button" variant="ghost" size="icon" aria-label="Retirer la page" onClick={()=>set(entries.filter((_,j)=>i!==j))}><Trash2/></Button>

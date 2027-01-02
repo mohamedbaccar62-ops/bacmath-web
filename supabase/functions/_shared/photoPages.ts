@@ -1,7 +1,7 @@
 // Private scans stay in the existing PDF bucket. JPEG offsets let us reopen the
 // exact prepared pages without running a PDF parser or rasterizer on the phone.
 export type PageKind='Sujet'|'Corrigé'|'Mixte';
-export type ScanPage={image:Blob;width:number;height:number;kind:PageKind};
+export type ScanPage={image:Blob;width:number;height:number;kind:PageKind;handwritten?:boolean};
 export const pageLimit=4;
 const marker='%PDF-1.4\n%BacMathScan1 ';
 const kinds=['Sujet','Corrigé','Mixte'];
@@ -34,6 +34,7 @@ export function scanPdf(pages:ScanPage[]) {
     add(image);
     add('\nendstream\nendobj\n');
   }
+  if(pages.some(p=>p.handwritten))add('%Handwriting '+pages.map(p=>p.handwritten?'1':'0').join('')+'\n');
   add('%ScanIndex '+JSON.stringify(index)+'\n');
   const start=position;
   add(`xref\n0 ${offsets.length+1}\n0000000000 65535 f \n`);
@@ -48,6 +49,8 @@ export async function scanPages(file:Blob):Promise<ScanPage[]> {
   const tail=await file.slice(-1024).text();
   const index=JSON.parse(tail.match(/%ScanIndex (\[[0-9,\[\]]+\])\nxref/)?.[1]??'null');
   if(!Array.isArray(index)||index.length<1||index.length>pageLimit||index.length!==Number(start[start.length-1])) throw Error('pages');
+  const handwriting=tail.match(/%Handwriting ([01]{1,4})\n%ScanIndex /)?.[1];
+  if(handwriting&&handwriting.length!==index.length)throw Error('pages');
   const pages:ScanPage[]=[];
   let end=0;
   for(const row of index) {
@@ -58,17 +61,17 @@ export async function scanPages(file:Blob):Promise<ScanPage[]> {
     const image=file.slice(offset,end,'image/jpeg');
     const bytes=new Uint8Array(await image.slice(0,3).arrayBuffer());
     if(bytes[0]!==255||bytes[1]!==216||bytes[2]!==255) throw Error('pages');
-    pages.push({image,width,height,kind:kinds[k] as PageKind});
+    pages.push({image,width,height,kind:kinds[k] as PageKind,...(handwriting?.[pages.length]==='1'?{handwritten:true}:{})});
   }
   return pages;
 }
 
 export async function visionPages(pages:ScanPage[]) {
-  return Promise.all(pages.map(async({image,kind})=>{
+  return Promise.all(pages.map(async({image,kind,handwritten})=>{
     const bytes=new Uint8Array(await image.arrayBuffer());
     let data='';
     for(let i=0;i<bytes.length;i+=24576) data+=btoa(String.fromCharCode(...bytes.subarray(i,i+24576)));
-    return {kind,data};
+    return {kind,data,...(handwritten?{handwritten:true}:{})};
   }));
 }
 
@@ -136,7 +139,7 @@ export function photoReading(first:Reading,count:number,target:string,second?:Re
     if(second&&photoFirst?.locations[i]?.continues===true)loc.continues=true;
     if(i===scan.locations.length-1&&total>(pages.length||count)&&loc.continues===undefined&&pages.length&&Math.max(...pages)<total)
       loc.continues=true;
-    return {...e,question:question||e.question};
+    return {...e,question:question||e.question,answer:flagCombinationMismatch(e.answer??"")};
   });
   return {scan,values:{...raw,minutes,exercises,schoolClass:printedClass?raw.schoolClass:target,
     title:bad?['Mathématiques',session,year].filter(Boolean).join(' · '):title.slice(0,160)}};
@@ -146,4 +149,27 @@ export function partialScan(scan?:ScanInfo) {
   if(!scan)return false;
   const p=scan.printed;
   return !!(p&&p.total>(p.pages.length||scan.count))||scan.locations.some(l=>l.continues);
+}
+
+// Flag a contradictory reading without substituting a guessed digit.
+export function flagCombinationMismatch(text:string) {
+  const digits=(s:string)=>Number([...s].map(c=>{
+    const i='₀₁₂₃₄₅₆₇₈₉'.indexOf(c);
+    return i>=0?i:'⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(c);
+  }).join(''));
+  function choose(token:string) {
+    const n=token.match(/_(\d+)/),k=token.match(/\^(\d+)/);
+    const a=n?Number(n[1]):digits(token.match(/[₀-₉]+/)![0]);
+    const b=k?Number(k[1]):digits(token.match(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/)![0]);
+    if(a>30||b>a)return NaN;
+    let value=1;
+    for(let i=1;i<=b;i++)value=value*(a-i+1)/i;
+    return value;
+  }
+  const c='(C(?:_[0-9]{1,2}\\^[0-9]{1,2}|[₀-₉]{1,2}[⁰¹²³⁴⁵⁶⁷⁸⁹]{1,2}|[⁰¹²³⁴⁵⁶⁷⁸⁹]{1,2}[₀-₉]{1,2}))';
+  const formula=new RegExp(String.raw`\(\s*${c}\s*[·×*]\s*${c}\s*\)\s*\/\s*\(?${c}\)?\s*=\s*(\d{1,5})\s*\/\s*(\d{1,5})(?![\d.,]\d|\d)`, 'g');
+  return text.split('\n').map(line=>uncertain.test(line)?line:line.replace(formula,(match,a,b,d,p,q)=>{
+    const left=choose(a)*choose(b)*Number(q),right=choose(d)*Number(p);
+    return Number(q)>0&&Number.isSafeInteger(left)&&Number.isSafeInteger(right)&&left===right?match:'⟦'+match+'⟧';
+  })).join('\n');
 }

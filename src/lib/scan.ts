@@ -41,7 +41,7 @@ export function projection(points:Point[]) {
   return [b.x-a.x+g*b.x,d.x-a.x+h*d.x,a.x,b.y-a.y+g*b.y,d.y-a.y+h*d.y,a.y,g,h];
 }
 
-export async function preparePhoto(canvas:HTMLCanvasElement,corners:Point[],kind:PageKind,enhance:boolean) {
+export async function preparePhoto(canvas:HTMLCanvasElement,corners:Point[],kind:PageKind,enhance:boolean,handwritten=false) {
   const {width:sw,height:sh}=canvas;
   const src=canvas.getContext('2d')!.getImageData(0,0,sw,sh).data;
   const length=(a:Point,b:Point)=>Math.hypot((a.x-b.x)*sw,(a.y-b.y)*sh);
@@ -60,18 +60,22 @@ export async function preparePhoto(canvas:HTMLCanvasElement,corners:Point[],kind
       const x=Math.min(sw-1,Math.max(0,Math.floor((m*u+n*v+o)*sw/den)));
       const y=Math.min(sh-1,Math.max(0,Math.floor((p*u+q*v+r)*sh/den)));
       const from=4*(y*sw+x),to=4*(j*width+i);
-      for(let t=0;t<3;t++)frame.data[to+t]=enhance?(src[from+t]-120)*1.2+126:src[from+t];
+      for(let t=0;t<3;t++)frame.data[to+t]=enhance&&!handwritten?(src[from+t]-120)*1.2+126:src[from+t];
       frame.data[to+3]=255;
       const green=frame.data[to+1];
       sum+=green;
       if(i&&Math.abs(green-frame.data[to-4+1])>45)edges++;
     }
   }
+  if(handwritten&&enhance)enhanceInk(frame.data,width,height);
   ctx.putImageData(frame,0,0);
   const warning=sum/(width*height)<76?'Photo sombre':Math.max(width,height)<620?'Résolution faible':
     edges/(width*height)<0.002?'Photo possiblement floue ou vide':'';
-  const image=await new Promise<Blob>((resolve,reject)=>ctx.canvas.toBlob(b=>b?resolve(b):reject(Error('jpeg')),'image/jpeg',0.84));
-  const page:ScanPage={image,width,height,kind};
+  const zoom=handwritten?Math.min(3,Math.max(1,1200/Math.max(width,height))):1;
+  const output=zoom===1?ctx:surface(Math.round(width*zoom),Math.round(height*zoom));
+  if(output!==ctx)output.drawImage(ctx.canvas,0,0,output.canvas.width,output.canvas.height);
+  const image=await new Promise<Blob>((resolve,reject)=>output.canvas.toBlob(b=>b?resolve(b):reject(Error('jpeg')),'image/jpeg',handwritten?0.92:0.84));
+  const page:ScanPage={image,width:output.canvas.width,height:output.canvas.height,kind,handwritten};
   return {page,warning};
 }
 
@@ -99,4 +103,30 @@ export function detectCorners(canvas:HTMLCanvasElement):Point[] {
   });
   if(corners.some((p,i)=>Math.hypot(p.x-fullPage()[i].x,p.y-fullPage()[i].y)>.38))return fullPage();
   return corners;
+}
+
+// Estimate local paper brightness so shadows do not hide faint strokes.
+export function enhanceInk(data:Uint8ClampedArray,width:number,height:number) {
+  const stride=width+1;
+  const sums=new Uint32Array(stride*(height+1));
+  const radius=Math.max(9,Math.round(Math.max(width,height)/30));
+  for(let y=0;y<height;y++){
+    let row=0;
+    for(let x=0;x<width;x++){
+      const i=4*(y*width+x);
+      row+=Math.min(data[i],data[i+1],data[i+2]);
+      sums[(y+1)*stride+x+1]=sums[y*stride+x+1]+row;
+    }
+  }
+  for(let y=0;y<height;y++){
+    const top=Math.max(0,y-radius),bottom=Math.min(height,y+radius+1);
+    for(let x=0;x<width;x++){
+      const left=Math.max(0,x-radius),right=Math.min(width,x+radius+1);
+      const total=sums[bottom*stride+right]-sums[bottom*stride+left]-sums[top*stride+right]+sums[top*stride+left];
+      const mean=total/((right-left)*(bottom-top));
+      const i=4*(y*width+x);
+      const ink=Math.min(data[i],data[i+1],data[i+2]);
+      data[i]=data[i+1]=data[i+2]=245+5*(ink-mean);
+    }
+  }
 }

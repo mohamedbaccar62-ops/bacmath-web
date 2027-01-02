@@ -68,11 +68,12 @@ export function PhotoReview({id,scan,exercises,change,append}:{append:(file:File
         </div>
       </div>
     </div>}
+    {current?.handwritten&&<p className="mt-2 text-sm text-indigo-900">Manuscrit · Vérifiez les exposants, les signes et les corrections dans la marge.</p>}
     {result.isLoading&&<p>Chargement des photos…</p>}
     {result.isError&&<button type="button" onClick={()=>result.refetch()} className="text-primary underline">Recharger les photos</button>}
     <div className="mt-3 flex flex-wrap gap-2">
       {result.data?.map((p,i)=><button key={i} type="button" aria-pressed={page===i+1&&focus===undefined} className="rounded-md border bg-white p-2 text-xs aria-pressed:bg-indigo-100"
-        onClick={()=>{edit(undefined);setFigure(undefined);setPage(i+1);select(undefined);setZoom(1);}}>{i+1} · {p.kind}</button>)}
+        onClick={()=>{edit(undefined);setFigure(undefined);setPage(i+1);select(undefined);setZoom(1);}}>{i+1} · {p.kind}{p.handwritten&&' · Manuscrit'}</button>)}
       <button type="button" className="ml-auto rounded-md border bg-white px-3 text-sm" onClick={()=>setZoom(zoom===3?1:zoom+1)}>Zoom ×{zoom}</button>
     </div>
     {focus!==undefined&&exercises[focus]&&<div className="mt-3 break-words rounded-lg bg-white p-3 text-sm">
