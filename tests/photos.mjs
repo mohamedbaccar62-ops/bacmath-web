@@ -141,6 +141,7 @@ test('handwritten probability readings flag inconsistent combinations without in
   for(const s of ['(C³₃ · C²₄)/C³₇ = 4/35','(C_2^1 × C_5^2)/(C_7^3) = 14/35']){
     assert.equal(check(s),'⟦'+s+'⟧');
     assert.equal(check(check(s)),check(s));
+    assert.equal(check('⟦raturé⟧ = '+s+' ⟦signe⟧'),'⟦raturé⟧ = ⟦'+s+'⟧ ⟦signe⟧');
   }
   for(const s of ['(C¹₂ · C²₅)/C³₇ = 4/7','(C_2^1 × C_5^2)/(C_7^3) = 20/35','p(C) = p(A) + p(B) − p(A∩B)'])
     assert.equal(check(s),s);

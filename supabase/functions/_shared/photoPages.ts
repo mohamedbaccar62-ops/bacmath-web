@@ -168,8 +168,8 @@ export function flagCombinationMismatch(text:string) {
   }
   const c='(C(?:_[0-9]{1,2}\\^[0-9]{1,2}|[₀-₉]{1,2}[⁰¹²³⁴⁵⁶⁷⁸⁹]{1,2}|[⁰¹²³⁴⁵⁶⁷⁸⁹]{1,2}[₀-₉]{1,2}))';
   const formula=new RegExp(String.raw`\(\s*${c}\s*[·×*]\s*${c}\s*\)\s*\/\s*\(?${c}\)?\s*=\s*(\d{1,5})\s*\/\s*(\d{1,5})(?![\d.,]\d|\d)`, 'g');
-  return text.split('\n').map(line=>uncertain.test(line)?line:line.replace(formula,(match,a,b,d,p,q)=>{
+  return text.split(/(⟦[^⟧]*⟧|\[(?:illisible|incertain|à vérifier)[^\]]*\]|\n)/giu).map((part,i)=>i%2?part:part.replace(formula,(match,a,b,d,p,q)=>{
     const left=choose(a)*choose(b)*Number(q),right=choose(d)*Number(p);
     return Number(q)>0&&Number.isSafeInteger(left)&&Number.isSafeInteger(right)&&left===right?match:'⟦'+match+'⟧';
-  })).join('\n');
+  })).join('');
 }
